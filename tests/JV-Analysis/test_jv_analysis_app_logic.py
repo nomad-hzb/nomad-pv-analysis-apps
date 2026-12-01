@@ -3,6 +3,7 @@
 import pandas as pd
 from data_manager import (
     build_analysis_workbook,
+    condition_report,
     conditions_from_inputs,
     curves_for_rows,
     filter_summary,
@@ -33,12 +34,66 @@ def test_filter_summary_counts_and_groups_by_condition():
     s = filter_summary(5, filtered, omitted, selected_items={"S1_c1"})
     assert (s["original"], s["by_selection"], s["by_conditions"], s["final"]) == (5, 1, 3, 1)
     assert s["retention"] == 20.0
-    assert s["removed_by_condition"] == {
-        "PCE(%) > 10": {"S1": ["c2", "c3"]},
-        "direction != Reverse": {"S1": ["c3"], "S3": ["c1"]},
-    }
+    # S2 was not selected; rows the direction filter removed (S1 c3, S3) are left out
+    assert s["samples_checked"] == 2
+    assert s["condition_groups"] == [(("PCE(%) > 10",), {"S1": ["c2"]})]
+    assert s["samples_per_condition"] == {"PCE(%) > 10": 1}
     # without a sample selection every exclusion counts as a filter condition
     assert filter_summary(5, filtered, omitted, None)["by_conditions"] == 4
+
+
+def _jv_rows(rows, reasons=None):
+    frame = pd.DataFrame(rows, columns=["sample", "cell", "direction"])
+    if reasons is not None:
+        frame["filter_reason"] = [", ".join(r) + ", " for r in reasons]
+    return frame
+
+
+def test_each_sample_appears_once_under_all_the_conditions_its_cells_failed():
+    ff, jsc, voc = "FF(%) < 89", "Jsc(mA/cm2) > -19", "Voc(V) < 1"
+    filtered = _jv_rows([("D", "a", "Reverse"), ("E", "a", "Reverse"), ("E", "a", "Forward")])
+    omitted = _jv_rows(
+        [
+            ("A", "a", "Reverse"),
+            ("A", "a", "Forward"),
+            ("A", "b", "Reverse"),
+            ("B", "a", "Reverse"),
+            ("B", "a", "Forward"),
+            ("C", "b", "Forward"),
+            ("C", "c", "Forward"),
+            ("C", "c", "Reverse"),
+            ("D", "a", "Forward"),
+        ],
+        reasons=[[ff], [jsc, voc], [ff], [ff, jsc], [ff], [ff], [voc], [voc], [voc]],
+    )
+    s = filter_summary(12, filtered, omitted, None)
+    assert s["samples_checked"] == 5
+    # most conditions first; a cell with only some scans removed names the direction
+    assert s["condition_groups"] == [
+        ((ff, jsc, voc), {"A": ["a", "b"]}),
+        ((ff, jsc), {"B": ["a"]}),
+        ((ff, voc), {"C": ["b", "c"]}),
+        ((voc,), {"D": ["a (fwd)"]}),
+    ]
+    assert s["samples_per_condition"] == {ff: 3, jsc: 2, voc: 3}
+
+    lines = condition_report(s)
+    assert "• FF(%) < 89, Jsc(mA/cm2) > -19: (1 sample, 20.0% of total)" in lines
+    assert "     C [b, c]" in lines
+    assert "     D [a (fwd)]" in lines
+    # a clear separator between the groups and the per-condition counts
+    assert lines[lines.index("Samples per condition:") - 1] == "─" * 60
+    per_condition = lines[lines.index("Samples per condition:") + 1 :]
+    assert per_condition == [
+        "   FF(%) < 89  (3 samples, 60.0% of total)",
+        "   Jsc(mA/cm2) > -19  (2 samples, 40.0% of total)",
+        "   Voc(V) < 1  (3 samples, 60.0% of total)",
+    ]
+
+
+def test_condition_report_is_empty_when_no_condition_removed_anything():
+    rows = _jv_rows([("S1", "a", "Reverse")])
+    assert condition_report(filter_summary(1, rows, rows.iloc[:0], None)) == []
 
 
 def test_filter_summary_of_an_empty_table_does_not_divide_by_zero():

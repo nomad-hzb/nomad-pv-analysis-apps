@@ -240,24 +240,44 @@ def _resolve(text, x, custom):
     return text
 
 
+JV_LINE = "JV line"
+
+
 def _points(fig):
-    """(value, {hover label: shown value}) for every drawn point of every box trace."""
+    """(value, {hover label: shown value}) for every drawn point of every box trace; the
+    last hover line, the bare Voc/Jsc/FF/PCE line (#286), under JV_LINE."""
     out = []
     for trace in fig.data:
         fields = {}
-        for part in trace.hovertemplate.replace("<extra></extra>", "").split("<br>"):
+        parts = trace.hovertemplate.replace("<extra></extra>", "").split("<br>")
+        for part in parts:
             for sep in (": ", "="):
                 label, _, value = part.partition(sep)
                 if label in HOVER:
                     fields[label] = value
                     break
         assert set(fields) == set(HOVER), trace.hovertemplate
+        assert parts[-1].startswith("%{customdata[") and parts[-1].endswith("]}"), parts[-1]
+        fields[JV_LINE] = parts[-1]
         xs = trace.x if trace.x is not None else [None] * len(trace.y)
         for x, value, custom in zip(xs, trace.y, trace.customdata):
             if not pd.isna(value):
                 shown = {label: _resolve(v, x, custom) for label, v in fields.items()}
                 out.append((float(value), shown))
     return out
+
+
+def _jv_line(row):
+    pce = "n/a" if pd.isna(row["PCE(%)"]) else f"{row['PCE(%)']:.2f}%"
+    return (
+        f"Voc: {row['Voc(V)']:.3f} V, Jsc: {abs(row['Jsc(mA/cm2)']):.2f} mA/cm², "
+        f"FF: {row['FF(%)']:.1f}%, PCE: {pce}"
+    )
+
+
+def test_jv_line_reads_the_row_with_jsc_as_a_magnitude(hover_df):
+    assert _jv_line(hover_df.iloc[0]) == "Voc: 1.000 V, Jsc: 20.00 mA/cm², FF: 70.0%, PCE: 10.00%"
+    assert _jv_line(hover_df.iloc[1]).endswith("PCE: n/a")
 
 
 def _check(fig_or_figs, df, columns=("PCE(%)",)):
@@ -268,6 +288,7 @@ def _check(fig_or_figs, df, columns=("PCE(%)",)):
         values = rows[column].abs() if column.startswith("Jsc") else rows[column]
         for value, (_, row) in zip(values, rows.iterrows()):
             expected[float(value)] = {label: str(row[col]) for label, col in HOVER.items()}
+            expected[float(value)][JV_LINE] = _jv_line(row)
     points = [p for fig in figs for p in _points(fig)]
     assert sorted(v for v, _ in points) == sorted(expected)
     for value, shown in points:

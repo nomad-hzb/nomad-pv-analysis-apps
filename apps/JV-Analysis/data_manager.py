@@ -829,8 +829,8 @@ NOT_SELECTED_REASON = "sample/cell not selected"
 
 def filter_summary(original_count: int, filtered, omitted, selected_items) -> dict:
     """What a filter run removed: counts (original, by sample selection, by filter
-    conditions, final, retention %) and, for the rows the conditions removed, the cells
-    per sample per condition ({condition: {sample: [cells]}})."""
+    conditions, final, retention %) and the samples the conditions removed rows of
+    (_condition_groups)."""
     final_count = len(filtered)
     total_excluded = original_count - final_count
     has_reasons = len(omitted) > 0 and "filter_reason" in omitted.columns
@@ -845,21 +845,102 @@ def filter_summary(original_count: int, filtered, omitted, selected_items) -> di
         by_selection = int(not_selected.sum())
         by_conditions = int((~not_selected).sum())
 
-    groups: dict = {}
-    if has_reasons:
-        for _, row in omitted[~not_selected].iterrows():
-            for reason in [r.strip() for r in row["filter_reason"].split(",") if r.strip()]:
-                cells = groups.setdefault(reason, {}).setdefault(row["sample"], [])
-                if row["cell"] not in cells:
-                    cells.append(row["cell"])
+    checked = omitted[~not_selected] if has_reasons else omitted.iloc[:0]
     return {
         "original": original_count,
         "by_selection": by_selection,
         "by_conditions": by_conditions,
         "final": final_count,
         "retention": (final_count / original_count) * 100 if original_count else 0.0,
-        "removed_by_condition": groups,
+        **_condition_groups(filtered, checked),
     }
+
+
+DIRECTION_REASON_PREFIX = "direction != "
+_DIRECTION_SHORT = {"Reverse": "rev", "Forward": "fwd"}
+
+
+def _reasons(filter_reason) -> list:
+    return [r.strip() for r in str(filter_reason).split(",") if r.strip()]
+
+
+def _condition_groups(filtered, checked) -> dict:
+    """The rows the filter conditions removed, grouped by sample (#286).
+
+    checked holds the omitted rows of the selected samples. Rows the direction filter
+    removed are left out: that filter removes the other direction of every cell, so it
+    would put every sample into every group. Each sample appears once, under the sorted
+    tuple of every condition any of its rows failed; a cell carries "(rev)"/"(fwd)" when
+    only some of its rows were removed. Returns the number of samples checked, the groups
+    ([(conditions, {sample: [cell labels]})], most conditions first) and the number of
+    samples each single condition removed rows of."""
+    rows = checked.assign(_reasons=[_reasons(t) for t in checked.get("filter_reason", [])])
+    removed = rows[
+        [not any(r.startswith(DIRECTION_REASON_PREFIX) for r in rs) for rs in rows["_reasons"]]
+    ]
+    samples_checked = set(filtered.get("sample", [])) | set(rows.get("sample", []))
+    if removed.empty:
+        return {
+            "samples_checked": len(samples_checked),
+            "condition_groups": [],
+            "samples_per_condition": {},
+        }
+
+    kept = pd.concat([filtered, removed], ignore_index=True)
+    has_direction = "direction" in kept.columns
+    rows_per_cell = kept.groupby(["sample", "cell"], dropna=False).size().to_dict()
+    by_sample: dict = {}
+    for (sample, cell), cell_rows in removed.groupby(["sample", "cell"], dropna=False):
+        conditions, cells = by_sample.setdefault(sample, (set(), []))
+        for reasons in cell_rows["_reasons"]:
+            conditions.update(reasons)
+        label = str(cell)
+        if has_direction and len(cell_rows) < rows_per_cell[(sample, cell)]:
+            directions = sorted(
+                {_DIRECTION_SHORT.get(d, str(d)) for d in cell_rows["direction"].dropna()},
+                reverse=True,
+            )
+            if directions:
+                label += " (%s)" % ", ".join(directions)
+        cells.append(label)
+
+    grouped: dict = {}
+    per_condition: dict = {}
+    for sample, (conditions, cells) in by_sample.items():
+        grouped.setdefault(tuple(sorted(conditions)), {})[sample] = sorted(cells)
+        for condition in conditions:
+            per_condition[condition] = per_condition.get(condition, 0) + 1
+    return {
+        "samples_checked": len(samples_checked),
+        "condition_groups": sorted(grouped.items(), key=lambda g: (-len(g[0]), g[0])),
+        "samples_per_condition": dict(sorted(per_condition.items())),
+    }
+
+
+def condition_report(summary: dict) -> list:
+    """The lines of the "Removed by filter conditions" part of the Filtering Results:
+    the condition groups with their samples and cells, then the samples per condition."""
+    if not summary["condition_groups"]:
+        return []
+    checked = summary["samples_checked"]
+
+    def share(n):
+        percent = 100 * n / checked if checked else 0.0
+        return "%d sample%s, %.1f%% of total" % (n, "" if n == 1 else "s", percent)
+
+    lines = [
+        "",
+        "📋 Removed by filter conditions (each sample once, under every condition its "
+        "cells failed; total = %d samples checked):" % checked,
+    ]
+    for conditions, samples in summary["condition_groups"]:
+        lines += ["", "• %s: (%s)" % (", ".join(conditions), share(len(samples)))]
+        for sample in sorted(samples, key=str):
+            lines.append("     %s [%s]" % (sample, ", ".join(samples[sample])))
+    lines += ["", "─" * 60, "Samples per condition:"]
+    for condition, n in summary["samples_per_condition"].items():
+        lines.append("   %s  (%s)" % (condition, share(n)))
+    return lines
 
 
 # Excel column of each plotted variable (PCE -> PCE(%)).

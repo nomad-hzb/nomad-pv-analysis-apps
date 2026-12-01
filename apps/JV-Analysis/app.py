@@ -19,6 +19,7 @@ import pandas as pd
 from data_manager import (
     DataManager,
     build_analysis_workbook,
+    condition_report,
     conditions_from_inputs,
     curves_for_rows,
     filter_summary,
@@ -533,12 +534,8 @@ If you tested specific variables or conditions for each sample, please write the
                 print("   Final dataset: %d records" % final_count)
                 print("   Retention rate: %.1f%%" % summary["retention"])
 
-                if summary["removed_by_condition"]:
-                    print("\n📋 Removed by filter conditions:")
-                    for condition, samples in sorted(summary["removed_by_condition"].items()):
-                        print("\n• %s:" % condition)
-                        for s, cells in sorted(samples.items()):
-                            print("     %s [%s]" % (s, ", ".join(sorted(cells))))
+                for line in condition_report(summary):
+                    print(line)
 
                 if final_count > 0:
                     print("\n✅ Filtering complete! Switching to plotting tab.")

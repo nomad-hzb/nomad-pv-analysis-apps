@@ -49,6 +49,13 @@ The tabs are used from left to right.
      cells by their full name (C1 and C2 are different cells).
    - *Apply Filter* applies the rows, the direction and the selection. *Skip (no filters)*
      keeps every measurement; removing all rows and clicking *Apply Filter* does the same.
+     *Filtering Results* then gives the record counts and lists the samples the conditions
+     removed measurements of. Each sample is listed once, under all the conditions its cells
+     failed (groups with the most conditions first), with the number of samples in the group
+     and their share of the samples checked (the selected ones). A cell marked *(rev)* or
+     *(fwd)* lost only that scan direction; an unmarked cell lost all its scans. Below a line,
+     each condition on its own gives the number and share of samples it removed measurements
+     of. Measurements removed by the *Direction* choice are not listed there.
      The rows you filtered out are kept as "omitted data" for the omitted plots below.
 5. **Select Plots.** Each row is one plot: *Plot Type*, then *Option 1* and *Option 2*. *Add
    Plot Type* / *Remove Plot Type* change the rows, *Load Preset* fills them from a preset
@@ -61,7 +68,8 @@ The tabs are used from left to right.
      draw one plot per condition (for example one per variable with L1/L2/L3 inside).
      Dark measurements (status D...) are left out of the *Status and Variable* and *Cell and
      Variable* plots. In every boxplot, hovering over a point shows its sample, cell, scan
-     direction, status and variable.
+     direction, status and variable, and at the bottom its Voc, Jsc, FF and PCE
+     in one line (Jsc as a positive value, as the plots show it).
    - **Boxplot (omitted)**: the same, built from the rows your filters removed. Titles say
      "(omitted data)".
    - **Histogram**: the distribution of one parameter.
