@@ -18,12 +18,13 @@ import scipy.signal
 from pydantic import ValidationError, field_validator
 
 from hysprint_utils.api_calls import (
-    get_all_eqe as _get_all_trpl,
-)
-from hysprint_utils.api_calls import (
+    _index_linked_data_by_sample,
     get_ids_in_batch,
     get_sample_description,
     query_all,
+)
+from hysprint_utils.api_calls import (
+    get_all_eqe as _get_all_trpl,
 )
 from hysprint_utils.config import ENTRY_TYPES
 from hysprint_utils.error_handler import ErrorHandler
@@ -170,15 +171,16 @@ class TRPLDataManager:
             },
         )
 
-        res: dict = {}
-        for ldata in entries:
-            try:
-                lab_id = ldata["archive"]["data"]["samples"][0]["lab_id"]
-            except (KeyError, IndexError):
-                continue
-            if lab_id not in res:
-                res[lab_id] = []
-            res[lab_id].append((ldata["archive"]["data"], ldata["archive"]["metadata"]))
+        # Every referenced sample, not just the first (shared helper). The batch has no
+        # registered samples, so the scope is the whole upload: say so.
+        res = _index_linked_data_by_sample(entries)
+        if res:
+            logger.warning(
+                "Batch %s lists no samples; showing every TRPL measurement in its uploads "
+                "(%d samples), which may include other batches.",
+                ", ".join(batch_ids),
+                len(res),
+            )
         return res
 
     def load_offline(self, fixture_path) -> bool:
