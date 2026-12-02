@@ -6,6 +6,7 @@ never printed or logged. Failure is non fatal: the app falls back to
 public data, so an expired token or a missing one does not stop you.
 """
 
+import logging
 import os
 from dataclasses import dataclass
 from typing import Optional
@@ -13,6 +14,8 @@ from typing import Optional
 import requests
 
 from hysprint_utils.api_calls import get_current_user
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass
@@ -52,6 +55,7 @@ def authenticate(api_url, token=None, timeout=10):
             reachable=False,
         )
     except Exception:  # noqa: BLE001 - timeouts, DNS, connection errors
+        logger.debug("Login request failed", exc_info=True)
         return AuthResult(
             False,
             None,

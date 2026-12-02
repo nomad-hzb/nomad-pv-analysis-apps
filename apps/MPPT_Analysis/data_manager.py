@@ -595,6 +595,7 @@ class DataManager:
             return (curves, sample_ids, entries, properties), None
 
         except Exception as e:
+            logger.debug("Loading MPPT data failed", exc_info=True)
             return None, f"Error loading data: {str(e)}"
 
     def get_curve_ids_for_sample(self, curves_data, sample_ids, sample_id):

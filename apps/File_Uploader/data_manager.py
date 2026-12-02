@@ -14,6 +14,8 @@ from collections import defaultdict
 from io import BytesIO
 from zipfile import ZipFile
 
+logger = logging.getLogger(__name__)
+
 try:
     from hysprint_utils.config import API_ENDPOINT, URL_BASE
 except ImportError:
@@ -26,10 +28,10 @@ try:
     from hysprint_utils.access_token import get_token as _get_token
 
     TOKEN = _get_token(URL_API)
-except Exception:
+except Exception as exc:
+    logger.warning("Token lookup failed (%s); using NOMAD_CLIENT_ACCESS_TOKEN", type(exc).__name__)
     TOKEN = os.environ.get("NOMAD_CLIENT_ACCESS_TOKEN", "")
 
-logger = logging.getLogger(__name__)
 
 # ---------------------------------------------------------------------------
 # Constants

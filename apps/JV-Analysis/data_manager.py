@@ -491,7 +491,7 @@ class DataManager:
         """Find unique values in the dataset"""
         try:
             unique_values = self.data["jvc"]["identifier"].unique()
-        except:  # noqa: E722
+        except KeyError:  # no identifier column: fall back to the sample names
             unique_values = self.data["jvc"]["sample"].unique()
 
         return unique_values
@@ -743,6 +743,7 @@ class DataManager:
             return markdown_output
 
         except Exception as e:
+            logger.debug("Summary statistics failed", exc_info=True)
             return f"""
 ### Summary Statistics
 

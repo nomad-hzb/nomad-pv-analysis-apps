@@ -262,8 +262,8 @@ class PeakDetector:
                 # FWHM = 2.355 * sigma for Gaussian
                 peak_data["sigma"] = (peak_data["right_base"] - peak_data["left_base"]) / 2.355
 
-            except Exception:
-                # Fallback values
+            except Exception as e:
+                debug_print(f"Peak width estimate failed ({e}); default width used", "FIT")
                 peak_data["width"] = 10.0
                 peak_data["sigma"] = 5.0
                 peak_data["width_height"] = peak_data["height"] / 2
@@ -275,7 +275,8 @@ class PeakDetector:
                 peak_data["area"] = np.trapezoid(
                     intensities[left_idx:right_idx], wavelengths[left_idx:right_idx]
                 )
-            except Exception:
+            except Exception as e:
+                debug_print(f"Peak area integration failed ({e}); Gaussian estimate used", "FIT")
                 peak_data["area"] = peak_data["height"] * peak_data["sigma"] * np.sqrt(2 * np.pi)
 
             peak_info.append(peak_data)

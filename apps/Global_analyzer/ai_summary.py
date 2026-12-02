@@ -554,6 +554,7 @@ class ExperimentSummarizer:
             response.raise_for_status()
             return response.json()["choices"][0]["message"]["content"]
         except Exception as e:
+            logger.debug("AI summary request failed", exc_info=True)
             return f"Error: {str(e)}"
 
     # ── HTML display ──────────────────────────────────────────────────────────
