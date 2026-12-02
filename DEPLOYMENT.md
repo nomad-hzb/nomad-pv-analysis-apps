@@ -157,16 +157,15 @@ already set at the container level wins; this file never overwrites it.
 
 ### Template with every option (and the CE-AME values)
 
-The proxy host below is a placeholder. Deployment-specific values like the
-real proxy address belong in the gitignored `oasis_local_config.py` of that
-one deployment; get the actual address from whoever administers the Oasis.
-The one exception is the HZB SE Oasis, which always needs the HZB outbound
-proxy: `bootstrap.py` applies it by default (`HZB_SE_PROXY`) whenever
-`HYSPRINT_URL_BASE` is unset or the HZB SE URL (after it has been filled in from
-`NOMAD_CLIENT_URL` inside NORTH, see the table below) and no proxy is configured, so
-that deployment needs no local file. To opt out, set `HTTP_PROXY = ""` and
-`HTTPS_PROXY = ""` in `oasis_local_config.py`; any other `HYSPRINT_URL_BASE`
-turns the default off.
+The proxy host below is a placeholder. The repository holds no real proxy
+address, HZB SE's included: a proxy is deployment configuration. The best place
+for it is the container environment of the NORTH tool (`HTTP_PROXY`,
+`HTTPS_PROXY`, `NO_PROXY`, set by the Oasis admin in the tool definition), so
+every upload gets it without a file. Until the tool carries it, put it in the
+gitignored `oasis_local_config.py` of that one deployment; get the actual
+address from whoever administers the Oasis. Without either, an Oasis behind a
+proxy (HZB SE, CE-AME) cannot reach PyPI, git or its own API, and the apps hang
+at "Running...".
 
 Every option below is optional; copy the block into `oasis_local_config.py` and un-comment what your
 Oasis needs. The table after it explains each variable.
@@ -180,8 +179,8 @@ Oasis needs. The table after it explains each variable.
 # HYSPRINT_API_ENDPOINT = "/nomad-oasis/api/v1"
 
 # --- Outbound proxy (only if the container has no direct route out) --------------------------
-# The HZB SE Oasis gets the HZB proxy by default; any other deployment gets none unless set here.
-# To switch the proxy off on HZB SE, set both to the empty string.
+# No proxy is built in. Set it here unless the container (NORTH tool definition) already does;
+# a proxy the container sets always wins.
 # HTTP_PROXY = "http://proxy.example.org:3128"
 # HTTPS_PROXY = "http://proxy.example.org:3128"
 # NO_PROXY = "localhost,127.0.0.1"
@@ -235,9 +234,9 @@ Oasis needs. The table after it explains each variable.
 
 | Variable | Needed when | Notes |
 |---|---|---|
-| `HYSPRINT_URL_BASE` | on a non-HZB Oasis, unless NORTH provides the address | Read by `shared/hysprint_utils/config.py`. No trailing slash. Inside NORTH, when neither the container nor this file sets it, `bootstrap.py` takes it from `NOMAD_CLIENT_URL` (which NOMAD sets in every NORTH tool, e.g. `https://<oasis>/nomad-oasis/api`): scheme and host become `HYSPRINT_URL_BASE`, the path plus `/v1` becomes `HYSPRINT_API_ENDPOINT` if that is unset too. An unspecified host (`0.0.0.0`, as HZB SE sets it) is ignored, so HZB SE keeps its default and proxy. Check with `echo $NOMAD_CLIENT_URL` in a NORTH terminal; set `HYSPRINT_URL_BASE` explicitly if that address is not the one the apps should call (it always wins). Outside NORTH (no `NOMAD_CLIENT_URL`) it is required on any non-HZB Oasis. |
+| `HYSPRINT_URL_BASE` | on a non-HZB Oasis, unless NORTH provides the address | Read by `shared/hysprint_utils/config.py`. No trailing slash. Inside NORTH, when neither the container nor this file sets it, `bootstrap.py` takes it from `NOMAD_CLIENT_URL` (which NOMAD sets in every NORTH tool, e.g. `https://<oasis>/nomad-oasis/api`): scheme and host become `HYSPRINT_URL_BASE`, the path plus `/v1` becomes `HYSPRINT_API_ENDPOINT` if that is unset too. An unspecified host (`0.0.0.0`, as HZB SE sets it) is ignored, so HZB SE keeps its default. Check with `echo $NOMAD_CLIENT_URL` in a NORTH terminal; set `HYSPRINT_URL_BASE` explicitly if that address is not the one the apps should call (it always wins). Outside NORTH (no `NOMAD_CLIENT_URL`) it is required on any non-HZB Oasis. |
 | `HYSPRINT_API_ENDPOINT` | only if the API is not at `/nomad-oasis/api/v1` | Identical to the HZB default on CE-AME. Set anyway so the deployment is fully described by one file. |
-| `HTTP_PROXY`, `HTTPS_PROXY` | the container has no direct outbound route | Applied *before* `pip install shared/` runs, because pip fetches `hatchling` from PyPI to build it. Also picked up by `git` for the `insitu_analyser` dependency. |
+| `HTTP_PROXY`, `HTTPS_PROXY` | the container has no direct outbound route and does not set them itself | No default, not even for HZB SE. Applied *before* `pip install shared/` runs, because pip fetches `hatchling` from PyPI to build it. Also picked up by `git` for the `insitu_analyser` dependency. |
 | `NO_PROXY` | whenever a proxy is set | Hosts that must be reached *without* the proxy. Defaults to `localhost,127.0.0.1` if omitted. Do not add the Oasis host unless a direct call to it actually works from the container - on CE-AME it does not, and excluding it breaks every API call with `Errno 113 No route to host`. |
 | `HYSPRINT_USAGE_LOG_DIR` | only to keep usage logs somewhere else | Folder for `notebook_usage.log` and `button_usage.log` (`hysprint_utils.usage_tracking`). Defaults to `shared/log/` in the uploaded repo, so every app in one upload writes to the same two files. Logs from older versions, kept next to `hysprint_utils`, are moved there on first use. |
 | `HYSPRINT_DASHBOARD_HIDE_APPS` | only to drop apps from the App Dashboard | Comma-separated app folder names (or card names) to hide, e.g. `"XPS-Automated,SEM_crystal_counter"`. `Learning` and `Projects` name those two sections. Case and spaces are ignored; an unknown name logs a warning and is ignored. A category with no apps left disappears. Hidden apps stay in the upload and can still be opened directly. Unset: the dashboard is unchanged. |
@@ -343,10 +342,10 @@ export HYSPRINT_API_ENDPOINT=/nomad-oasis/api/v1
 
 See `README.md` for the local install and how to supply an access token.
 
-**Outside HZB, against the HZB SE Oasis.** bootstrap applies the HZB proxy by default,
-which does not resolve off-site, so pip and every NOMAD call stall. If the Oasis is directly
-reachable from your machine, set a proxy yourself (bootstrap then leaves the proxy alone) and
-exclude the Oasis host from it; a container or shell `NO_PROXY` is kept:
+**Against the HZB SE Oasis from your own machine.** bootstrap sets no proxy unless one is
+configured, so a machine with a direct route needs nothing. The recipe below adds a dummy proxy
+that makes pip fail fast instead of hanging, and excludes the Oasis host from it; a container or
+shell `NO_PROXY` is kept:
 
 ```bash
 export HTTPS_PROXY=http://127.0.0.1:9 HTTP_PROXY=http://127.0.0.1:9
