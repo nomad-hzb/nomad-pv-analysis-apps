@@ -9,6 +9,8 @@ the fields the demo entry has that the real entry no longer has.
 Load on NOMAD: two small queries per app (one entry id, then that one archive), never a
 batch-wide lookup.
 
+Run it by hand (no schedule: CI has no long-lived token), e.g. before porting an app.
+
 When it fails: regenerate the demo with scripts/generate_fixtures.py (or fix the hand-made
 file), then rerun the app's offline tests.
 
