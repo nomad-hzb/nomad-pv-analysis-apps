@@ -43,7 +43,7 @@ def test_load_offline_skips_invalid_rows(tmp_path):
                     {
                         "trpl_properties": {
                             "counts": [1000.0, 800.0],
-                            "time": [0.0, 1e-9],
+                            "time": [0.0, 1.0],
                             "ns_per_bin": "not-a-float",
                         },
                         "name": "bad",
@@ -56,7 +56,7 @@ def test_load_offline_skips_invalid_rows(tmp_path):
                     {
                         "trpl_properties": {
                             "counts": [900.0, 700.0],
-                            "time": [0.0, 1e-9],
+                            "time": [0.0, 1.0],
                             "ns_per_bin": 1.0,
                         },
                         "name": "good",
@@ -164,22 +164,31 @@ def _single_exponential(tau_pl=100e-9, n=2000, dt=0.5e-9, background=0.0, scale=
 
 
 def _frame(time, counts, sample="S1", data_file="run"):
+    """A loaded row as the archive delivers it: *time* (seconds) goes in as ns."""
+    time_ns = np.asarray(time) * 1e9
     return pd.DataFrame(
         [
             {
                 "sample_id": sample,
                 "data_file": data_file,
-                "time": list(time),
+                "time": list(time_ns),
                 "counts": list(counts),
-                "ns_per_bin": float(np.median(np.diff(time)) * 1e9),
+                "ns_per_bin": float(np.median(np.diff(time_ns))),
             }
         ]
     )
 
 
-def test_bin_width_comes_from_the_time_axis_in_seconds():
-    time = np.arange(100) * 0.5e-9
-    assert trpl.bin_width_seconds(trpl.time_in_seconds(time)) == pytest.approx(0.5e-9)
+def test_bin_width_comes_from_the_archive_time_axis_in_ns():
+    time_ns = np.arange(100) * 0.5
+    assert trpl.bin_width_seconds(trpl.time_in_seconds(time_ns)) == pytest.approx(0.5e-9)
+
+
+def test_a_real_archive_time_axis_is_read_as_ns():
+    """#300: the one real HZB SE entry has time 1, 2, ..., 32768 and ns_per_bin 1.0."""
+    time_s = trpl.time_in_seconds(np.arange(1, 32769, dtype=float))
+    assert time_s.max() == pytest.approx(32.768e-6)
+    assert trpl.bin_width_seconds(time_s) == pytest.approx(1e-9)
 
 
 def test_count_rate_uses_a_bin_width_in_seconds_not_nanoseconds():
@@ -296,6 +305,12 @@ def test_raw_plot_shows_seconds_as_nanoseconds_and_a_rate_label():
     assert figure.layout.yaxis.title.text == "PL rate [counts/s]"
 
 
+def test_raw_plot_before_analysis_shows_the_archive_ns_as_they_are():
+    time, counts = _single_exponential(n=200)
+    figure = TRPLPlotManager.trpl_traces(_frame(time, counts), y_col="counts")
+    assert figure.data[0].x.max() == pytest.approx(time.max() * 1e9)  # ns, not 1e9 ns
+
+
 def test_a_failed_trace_is_left_out_of_the_raw_plot():
     frame = pd.DataFrame(
         {
@@ -344,7 +359,7 @@ def test_plots_are_wrapped_to_fill_the_page_and_the_noise_line_needs_a_noise():
     assert "width: 100% !important" in gui.PLOT_CSS
 
     frame = pd.DataFrame(
-        {"sample_id": ["a"], "time": [[0.0, 1e-9]], "counts": [[5.0, 4.0]], "noise": [0.0]}
+        {"sample_id": ["a"], "time": [[0.0, 1.0]], "counts": [[5.0, 4.0]], "noise": [0.0]}
     )
     assert not TRPLPlotManager.trpl_traces(frame).layout.shapes  # no line at 0 on a log axis
     frame["noise"] = [0.5]
@@ -416,3 +431,30 @@ def test_upload_fallback_reads_every_page(monkeypatch):
 
     assert "U149" in seen_uploads  # an upload from the second page of batch entries
     assert sorted(res) == [f"S{i}" for i in range(5)]  # TRPL entries from all three pages
+
+
+def test_run_analysis_shows_a_notice_and_locks_the_button_while_it_runs(monkeypatch):
+    """A long trace takes seconds: the user sees a notice and cannot start a second run."""
+    import gui_components as gui
+
+    manager = trpl.TRPLDataManager("http://x", "t")
+    manager.load_offline(FIXTURE_PATH)
+    panel = gui.AnalysisPanel(manager, gui.ParameterPanel(manager.data))
+    seen = []
+
+    def slow(data, global_params, row_params):
+        seen.append(panel._button.disabled)
+        raise RuntimeError("stop here")
+
+    monkeypatch.setattr(gui, "analyse_traces", slow)
+    panel._run(None)
+    assert seen == [True]
+    assert panel._button.disabled is False  # unlocked again, also after a failure
+
+
+def test_a_three_exponential_fit_starts_from_distinct_rates():
+    """Identical starting terms made a 3-term fit of a real trace take 17 s; distinct ones
+    converge and still recover a single 100 ns decay."""
+    time, counts = _single_exponential(tau_pl=100e-9, n=4000)
+    _t, tau_diff, _density = trpl.differential_lifetime(time, counts, 1.0, 1e17, 3)
+    assert np.nanmedian(tau_diff[100:1000]) == pytest.approx(200e-9, rel=0.05)

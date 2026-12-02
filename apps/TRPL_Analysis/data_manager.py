@@ -259,12 +259,12 @@ class TRPLDataManager:
 # Analysis (pure numpy, no widgets): units, noise floor, carrier density, differential lifetime
 # ---------------------------------------------------------------------------
 
-# NOMAD stores a quantity declared with a unit in SI base units, so the TRPL `time` (schema
-# unit ns) arrives in seconds: the demo fixture steps by 1e-9. This is the ONE place that
-# unit is decided; every analysis step below works in seconds. (The old code divided the same
-# vector by 1e12 in the analysis, as if it were picoseconds, and multiplied it by 1e9 for the
-# plot, as if it were seconds: one of the two was always wrong by twelve orders of magnitude.)
-TIME_TO_SECONDS = 1.0
+# The archive API returns a quantity in its declared unit, and the TRPL `time` is declared in
+# ns (TRPLProperties in nomad-baseclasses). Checked on a real HZB SE entry on 2026-12-02: time
+# 1, 2, ..., 32768 with ns_per_bin 1.0. This is the ONE place that unit is decided; every
+# analysis step below works in seconds. (Until TRPL 0.3.0 this was 1.0, taken from a
+# hand-written demo fixture in seconds: real results were off by a factor 1e9.)
+TIME_TO_SECONDS = 1e-9
 
 HC_J_M = 1.98645e-25  # Planck constant x speed of light [J m]
 UW_TO_W = 1e-6
@@ -373,7 +373,15 @@ def differential_lifetime(
 
     # Work in milliseconds so the rate constants are of order 1, as in the original notebook.
     x = 1e3 * t
-    p0 = [1.0, 1e4] * num_exponentials
+    # Start the terms a decade apart around 1e4 / ms (100 ns), amplitudes scaled to the data.
+    # Identical starts are a symmetric point the fit struggles to leave: a 3-term fit of a
+    # real 32768-bin trace took 17 s from there and 0.5 s from these.
+    amplitude = float(np.max(smooth[mask])) / num_exponentials
+    p0 = [
+        value
+        for k in range(num_exponentials)
+        for value in (amplitude, 1e4 * 10.0 ** (k - (num_exponentials - 1) / 2))
+    ]
     lower = (1e-12,) * (2 * num_exponentials)
     upper = (np.inf,) * (2 * num_exponentials)
     params, _ = scipy.optimize.curve_fit(
