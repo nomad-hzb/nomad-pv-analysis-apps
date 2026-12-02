@@ -79,6 +79,10 @@ The tabs are used from left to right.
      parameters.
    - **Correlation Matrix**: a heatmap or scatter matrix of the parameters, of the filtered data
      or all data.
+   - **Bar**: horizontal bars of the share of the samples checked that the filter conditions
+     removed measurements of, largest on top, the same numbers as *Filtering Results*.
+     *Filters combined* draws one bar per combination of conditions, *Filters individual* one
+     bar per condition. Each bar is labeled with the share and the number of samples.
    - *Sort order* orders the categories alphabetically, by mean or by median, or by a *Custom*
      list (comma-separated; parentheses group aliases and the first one is shown; categories not
      listed are left out of the plot).

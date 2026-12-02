@@ -726,7 +726,14 @@ class PlotUI:
     def _create_plot_type_row(self):
         """Create a plot type selection row: HBox([plot_type, option1, option2])"""
         plot_type_dropdown = WidgetFactory.create_dropdown(
-            options=["Boxplot", "Boxplot (omitted)", "Histogram", "JV Curve", "Correlation Matrix"],
+            options=[
+                "Boxplot",
+                "Boxplot (omitted)",
+                "Histogram",
+                "JV Curve",
+                "Correlation Matrix",
+                "Bar",
+            ],
             description="Plot Type:",
             width="100px",
         )
@@ -878,6 +885,9 @@ class PlotUI:
                 option2_dropdown.options = ["Show JV summary", "Hide JV summary"]
             else:
                 option2_dropdown.options = [""]
+        elif plot_type == "Bar":
+            option1_dropdown.options = ["Filters combined", "Filters individual"]
+            option2_dropdown.options = [""]
         elif plot_type == "Correlation Matrix":
             option1_dropdown.options = ["Heatmap", "Scatter"]
             option2_dropdown.options = ["Filtered data", "All data"]

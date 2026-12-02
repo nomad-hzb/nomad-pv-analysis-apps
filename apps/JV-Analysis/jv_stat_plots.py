@@ -411,6 +411,69 @@ class StatPlotsMixin:
 
         return fig, sample_name, wb
 
+    def create_filter_bar(self, summary, combined=True, colors=None):
+        """Horizontal bars of the share of samples checked that the filter conditions removed
+        measurements of (#286), from data_manager.filter_summary: per combination of
+        conditions (condition_groups) or per single condition (samples_per_condition).
+        Largest share on top."""
+        checked = summary["samples_checked"]
+        if combined:
+            bars = [(", ".join(c), len(s)) for c, s in summary["condition_groups"]]
+            what, name = "combination of filter conditions", "filters_combined"
+        else:
+            bars = list(summary["samples_per_condition"].items())
+            what, name = "filter condition", "filters_individual"
+        bars.sort(key=lambda bar: -bar[1])
+        labels = [label for label, _ in bars]
+        counts = [n for _, n in bars]
+        shares = [100 * n / checked if checked else 0.0 for n in counts]
+        color = (colors or ["rgba(93, 164, 214, 0.7)"])[0]
+
+        fig = go.Figure(
+            go.Bar(
+                x=shares,
+                y=labels,
+                orientation="h",
+                marker=dict(color=color, line=dict(width=0)),
+                text=[f"{p:.1f}% ({n})" for p, n in zip(shares, counts)],
+                textposition="outside",
+                cliponaxis=False,
+                customdata=counts,
+                hovertemplate=(
+                    "<b>%{y}</b><br>%{customdata} of "
+                    + str(checked)
+                    + " samples<br>%{x:.1f}% of total<extra></extra>"
+                ),
+            )
+        )
+        fig.update_layout(
+            title=(
+                f"Samples removed per {what}<br><sup>Share of the {checked} samples checked</sup>"
+            ),
+            xaxis=dict(
+                title="Samples (% of total)",
+                range=[0, max(shares, default=0) * 1.2 or 1],
+                gridcolor="rgba(0,0,0,0.08)",
+                zeroline=False,
+            ),
+            yaxis=dict(autorange="reversed", automargin=True, title=""),
+            bargap=0.35,
+            template="plotly_white",
+            height=max(320, 140 + 44 * len(bars)),
+            showlegend=False,
+            margin=dict(l=20, r=40, t=90, b=60),
+        )
+        if not bars:
+            fig.add_annotation(
+                text="The filter conditions removed no measurements",
+                showarrow=False,
+                xref="paper",
+                yref="paper",
+                x=0.5,
+                y=0.5,
+            )
+        return fig, f"bar_{name}.html"
+
     def create_histogram(self, df, var_y, colors=None):
         """Create a histogram with statistics"""
         logger.debug("📊 Creating histogram with %s records for %s", len(df), var_y)
