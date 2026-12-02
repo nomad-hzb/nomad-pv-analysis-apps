@@ -56,7 +56,7 @@ enter them in the app.
 
 - The results are plots only; there is no export of the fitted values.
 - The analysis uses your entered settings for every trace of a row; check the table before running.
-- Pressing *Run Analysis* again repeats the whole analysis with the current entries.
+- While the analysis runs, a notice asks you to wait and the button is locked. Pressing *Run Analysis* again afterwards repeats the whole analysis with the current entries.
 
 ## Contact
 

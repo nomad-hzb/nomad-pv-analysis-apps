@@ -231,6 +231,7 @@ class AnalysisPanel:
         self._output.layout.overflow = "visible"
         btn = WidgetFactory.create_button("Run Analysis", button_style="success")
         btn.on_click(self._run)
+        self._button = btn  # disabled while an analysis runs
         self.widget = widgets.VBox([btn, self._output], layout=widgets.Layout(width="100%"))
 
     def _keep(self, widget):
@@ -246,12 +247,15 @@ class AnalysisPanel:
         self._plots = []
         with self._output:
             self._output.clear_output()
+            self._button.disabled = True
+            print("⏳ Running the analysis, please wait: long traces can take a while.")
             try:
                 frame, results = analyse_traces(
                     self._dm.data,
                     self._pp.collect_global_params(),
                     self._pp.collect_row_params(),
                 )
+                self._output.clear_output()  # the notice goes, the results come
                 # Raw trace plot, in counts per second
                 ipydisplay(HTML(PLOT_CSS))
                 fig_raw = pm.TRPLPlotManager.trpl_traces(
@@ -303,11 +307,15 @@ class AnalysisPanel:
                 )
 
             except AnalysisInputError as exc:
+                self._output.clear_output()
                 print(f"⚠️ {exc}")
             except Exception as exc:
+                self._output.clear_output()
                 ErrorHandler.log_error(
                     "Analysis failed", exc, output_widget=self._output, show_traceback=True
                 )
+            finally:
+                self._button.disabled = False
 
 
 # ---------------------------------------------------------------------------
