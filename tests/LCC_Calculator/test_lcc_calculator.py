@@ -1122,7 +1122,7 @@ def test_summary_sheet_has_overhead_and_completeness_columns():
     _build_summary_sheet(workbook, [total])
     ws = workbook["Summary"]
     headers = [c.value for c in ws[1]]
-    row = dict(zip(headers, [c.value for c in ws[2]]))
+    row = dict(zip(headers, [c.value for c in ws[2]], strict=False))
     assert row["Overhead_Total"] == 4.0 and row["Missing_Count"] == 1
     assert row["Complete"].startswith("NO")
     assert row["Grand_Total"] == pytest.approx(7.0)

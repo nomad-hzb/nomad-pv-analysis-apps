@@ -300,7 +300,7 @@ class FieldAuditPanel(widgets.VBox):
     def _on_links_change(self, _change) -> None:
         for entry in self._overview:
             column = entry["column"]
-            for row_index, cell in zip(self.entry_indices, self._value_cells[column]):
+            for row_index, cell in zip(self.entry_indices, self._value_cells[column], strict=False):
                 cell.value = self._cell_html(row_index, column, entry["is_varied"])
 
     def _on_field_change(self, change) -> None:

@@ -30,7 +30,7 @@ def main() -> int:
     command = [sys.executable, "-m", "pip", "install", "-e", str(ROOT / "shared")]
     command += TEST_TOOLS + requirements(sys.argv[1])
     print(" ".join(command), flush=True)
-    return subprocess.call(command)
+    return subprocess.call(command)  # noqa: S603 - pip with a fixed argument list
 
 
 if __name__ == "__main__":

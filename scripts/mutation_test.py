@@ -52,7 +52,7 @@ def config(module: str, suite: str) -> str:
 
 def run(*args: str, **kwargs) -> subprocess.CompletedProcess:
     print("$", " ".join(args), flush=True)
-    return subprocess.run(args, cwd=ROOT, text=True, **kwargs)
+    return subprocess.run(args, cwd=ROOT, text=True, **kwargs)  # noqa: S603 - our own commands
 
 
 def results(session: Path) -> tuple[int, list[dict]]:

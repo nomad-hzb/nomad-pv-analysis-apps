@@ -3,6 +3,7 @@ Plot management for MPPT Analysis App
 """
 
 import logging
+from typing import ClassVar
 
 import numpy as np
 import plotly.graph_objects as go
@@ -69,7 +70,7 @@ class PlotManager:
     def plot_individual_curves(self, data, variable, show_fits=False):
         """Plot each curve individually; returns list of go.Figure"""
         figs = []
-        for i, curve in enumerate(data):
+        for _i, curve in enumerate(data):
             fig = go.Figure()
 
             fig.add_trace(
@@ -313,13 +314,20 @@ class PlotManager:
         return figs
 
     # Columns that aren't a fitted parameter/metric - never offered as a histogram choice.
-    _NON_HISTOGRAM_COLUMNS = {"sample_id", "curve_id", "model", "n_frames", "max_time_h", "note"}
+    _NON_HISTOGRAM_COLUMNS: ClassVar = {
+        "sample_id",
+        "curve_id",
+        "model",
+        "n_frames",
+        "max_time_h",
+        "note",
+    }
     # Default selection for callers that don't let the user choose (e.g. the
     # download package export) - the standard ISOS time metrics, in this order.
-    _DEFAULT_HIST_PARAMS = ["t80", "T80", "tS", "ts", "Ts80"]
+    _DEFAULT_HIST_PARAMS: ClassVar = ["t80", "T80", "tS", "ts", "Ts80"]
     # Param names whose values are hours, per fitting_tools.py's model conventions -
     # everything else (R2, beta, amplitudes, ...) is left unitless on the axis label.
-    _HOUR_PARAMS = {
+    _HOUR_PARAMS: ClassVar = {
         "t80",
         "T80",
         "tS",

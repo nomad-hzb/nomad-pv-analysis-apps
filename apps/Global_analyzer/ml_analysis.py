@@ -264,7 +264,9 @@ def run_random_forest(
 
     r2s, rmses, importance_runs = [], [], []
     for repeat in range(n_repeats):
-        fold_of_group = dict(zip(rng.permutation(unique_groups), np.arange(n_samples) % n_folds))
+        fold_of_group = dict(
+            zip(rng.permutation(unique_groups), np.arange(n_samples) % n_folds, strict=False)
+        )
         folds = np.array([fold_of_group[g] for g in groups])
         oof = np.empty(n_rows)
         # oof_perm[j, p]: out-of-fold predictions with feature j shuffled (p-th time)
@@ -301,7 +303,7 @@ def run_random_forest(
         (
             (name, float(mean), float(sd))
             for name, mean, sd in zip(
-                features, importance_runs.mean(axis=0), importance_runs.std(axis=0)
+                features, importance_runs.mean(axis=0), importance_runs.std(axis=0), strict=False
             )
         ),
         key=lambda item: item[1],
@@ -1211,7 +1213,7 @@ def suggest_pareto_experiments(
             )
         ]
         row = pick.iloc[0][feature_out].to_dict()
-        for (col, _), w in zip(objectives, weights):
+        for (col, _), w in zip(objectives, weights, strict=False):
             row[f"weight_{col}"] = float(w)
         rows.append(row)
         avoid = pd.DataFrame(rows)[feature_out]

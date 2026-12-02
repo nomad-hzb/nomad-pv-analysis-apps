@@ -345,8 +345,7 @@ class DataManager:
                         len(c.get("current_density", [])),
                     )
 
-        for i in range(max_data_points):
-            columns_cur.append(i)
+        columns_cur.extend(range(max_data_points))
 
         def problem(sid, error):
             logger.warning("Sample %s: %s", sid, error)
@@ -557,7 +556,7 @@ class DataManager:
             # f-strings, not astype(str): pandas keeps NaN as NaN there, f"{nan}" is "nan"
             wanted = set(selected_items)
             selection_mask = pd.Series(
-                [f"{s}_{c}" in wanted for s, c in zip(data["sample"], data["cell"])],
+                [f"{s}_{c}" in wanted for s, c in zip(data["sample"], data["cell"], strict=False)],
                 index=data.index,
                 dtype=bool,
             )

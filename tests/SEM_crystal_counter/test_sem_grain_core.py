@@ -338,7 +338,7 @@ def test_training_log_stores_clicks_as_imagej_table(make_tiff, tmp_path):
     clicked = result_from_points(result, clicks)
     folder = save_review(tmp_path, clicked, [], points=clicks)
     points = read_points(folder / "points.csv", (60, 80), 80)
-    assert list(zip(points["y"], points["x"])) == clicks
+    assert list(zip(points["y"], points["x"], strict=False)) == clicks
     meta = load_reviews(tmp_path)[0].meta
     assert meta["grain_source"] == "clicks" and meta["n_clicks"] == 2
     save_review(tmp_path, result, [])  # re-saved without clicks: no stale points file

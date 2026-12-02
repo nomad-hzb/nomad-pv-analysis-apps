@@ -38,8 +38,8 @@ try:
     try:
         c = ClientSideFile(temp_file_input, 0, 1)
         d = c.read()
-    except Exception:
-        pass
+    except Exception:  # expected without a browser: this only initialises the library
+        logger.debug("FileInput warm-up read failed", exc_info=True)
     temp_file_input.file_info = []
     logger.info("ipyvuetify FileInput initialized")
 except Exception as e:
@@ -548,12 +548,10 @@ class PLAnalysisApp(BackgroundHandlersMixin, FitHandlersMixin):
         fig = self.plot_manager.heatmap_fig
 
         # Remove existing wavelength range shapes (keep time position line)
-        new_shapes = []
-        for shape in fig.layout.shapes:
-            # Keep vertical lines (time position), remove horizontal lines (wavelength range)
-            if shape.type == "line" and shape.x0 == shape.x1:  # Vertical line
-                new_shapes.append(shape)
-        fig.layout.shapes = new_shapes
+        # Keep vertical lines (time position), remove horizontal lines (wavelength range)
+        fig.layout.shapes = [
+            shape for shape in fig.layout.shapes if shape.type == "line" and shape.x0 == shape.x1
+        ]
 
         # Add new shapes if range is specified
         if wavelength_range is not None:

@@ -220,7 +220,7 @@ class XRDDataManager:
         for key, entry in self.data.items():
             angle = entry.get("angle") or []
             intensity = entry.get("intensity") or []
-            for a, i in zip(angle, intensity):
+            for a, i in zip(angle, intensity, strict=False):
                 row = {"sample_id": entry.get("sample_id", key)}
                 if several:
                     row["measurement"] = key

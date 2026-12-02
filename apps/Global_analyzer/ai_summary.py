@@ -880,8 +880,8 @@ class AISummaryPanel:
                 dataset_cache["metadata"] = None
 
             analyzer_instance.gui.batch_selector.observe(on_batch_change, names="value")
-        except Exception:
-            pass  # not critical if gui not yet available
+        except Exception:  # not critical if the gui is not available yet
+            logger.debug("AI summary: batch selector not hooked up", exc_info=True)
 
         # ── Layout ─────────────────────────────────────────────────────
 

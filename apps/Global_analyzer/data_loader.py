@@ -18,7 +18,7 @@ Author: HySprint Team
 
 import logging
 from dataclasses import dataclass, field
-from typing import Dict, List, Optional
+from typing import ClassVar, Dict, List, Optional
 
 import pandas as pd
 
@@ -175,7 +175,7 @@ class HySprintDataLoader:
     """
 
     # Define measurement categories
-    METADATA_TYPES = [
+    METADATA_TYPES: ClassVar = [
         "HySprint_Cleaning",
         "HySprint_Substrate",
         "HySprint_Evaporation",
@@ -189,7 +189,7 @@ class HySprintDataLoader:
         "HySprint_Annealing",
     ]
 
-    RESULT_TYPES = [
+    RESULT_TYPES: ClassVar = [
         "HySprint_JVmeasurement",
         "HySprint_EQEmeasurement",
         "HySprint_SimpleMPPTracking",

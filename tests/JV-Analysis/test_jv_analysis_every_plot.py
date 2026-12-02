@@ -254,7 +254,7 @@ def test_every_plot_builds_figures_with_data(analysed, tmp_path, caplog, selecti
     assert not [r for r in caplog.records if r.levelno >= logging.ERROR], caplog.text
     assert figs, f"no figure for {selection}"
     assert len(figs) == len(names)
-    for fig, name in zip(figs, names):
+    for fig, name in zip(figs, names, strict=False):
         assert isinstance(fig, go.Figure)
         assert len(fig.data) > 0, name
         assert isinstance(name, str) and name

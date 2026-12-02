@@ -219,9 +219,11 @@ class GUIComponents:
             if "experiment_id" in row:
                 label += f" (experiment_id {int(row['experiment_id'])})"
             protocol_lines.append(f"{label}:")
-            for var in self.current_variables:
-                if var.name in row:
-                    protocol_lines.append(f"  {var.name}: {row[var.name]}")
+            protocol_lines.extend(
+                f"  {var.name}: {row[var.name]}"
+                for var in self.current_variables
+                if var.name in row
+            )
             protocol_lines.append("")
 
         # Footer
@@ -369,7 +371,7 @@ class GUIComponents:
 
         # Add 2 empty variable widgets by default
         self.variable_widgets = []
-        for i in range(2):
+        for _i in range(2):
             new_widget = self._create_variable_widget()
             self.variable_widgets.append(new_widget)
 

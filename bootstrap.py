@@ -106,7 +106,8 @@ def _apply_nomad_client_url() -> None:
     # HZB SE sets NOMAD_CLIENT_URL=http://0.0.0.0/nomad-oasis/api: the address NOMAD listens on,
     # not one a client can call. An unspecified host says nothing about the Oasis, so it falls
     # back to the default as before.
-    if parsed.scheme not in ("http", "https") or parsed.hostname in (None, "", "0.0.0.0", "::"):
+    unspecified = (None, "", "0.0.0.0", "::")  # noqa: S104 - compared against, never bound
+    if parsed.scheme not in ("http", "https") or parsed.hostname in unspecified:
         logger.warning("Ignoring unusable NOMAD_CLIENT_URL %r", client_url)
         return
 
@@ -201,7 +202,7 @@ def _pip_install(target: Path | str) -> tuple[int, str]:
     to see.
     """
     try:
-        result = subprocess.run(
+        result = subprocess.run(  # noqa: S603 - fixed argument list, no shell
             [
                 sys.executable,
                 "-m",
@@ -435,8 +436,8 @@ def _newest_tag(url: str, series: str = "") -> str | None:
     numbers = re.escape(series) + r"\.(\d+(?:\.\d+)*)" if series else r"v(\d+(?:\.\d+)*)"
     tag_pattern = re.compile(numbers)
     try:
-        result = subprocess.run(
-            ["git", "ls-remote", "--tags", "--refs", url],
+        result = subprocess.run(  # noqa: S603 - fixed argument list, no shell
+            ["git", "ls-remote", "--tags", "--refs", url],  # noqa: S607 - git from PATH
             capture_output=True,
             text=True,
             check=False,

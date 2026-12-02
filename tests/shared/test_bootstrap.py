@@ -482,7 +482,7 @@ def test_oasis_from_nomad_client_url_gets_no_proxy(bs, client_env):
     assert "HTTPS_PROXY" not in bs.os.environ
 
 
-@pytest.mark.parametrize("host", ["0.0.0.0", "[::]"])
+@pytest.mark.parametrize("host", ["0.0.0.0", "[::]"])  # noqa: S104 - a URL in a test
 def test_unspecified_host_keeps_the_default_oasis(bs, client_env, host):
     # What HZB SE actually sets (checked 2026-11-11): must behave as if it were unset.
     client_env.setenv("NOMAD_CLIENT_URL", f"http://{host}/nomad-oasis/api")

@@ -11,10 +11,10 @@ from hysprint_utils.usage_tracking import log_button_usage, log_notebook_usage  
 logger = logging.getLogger(__name__)
 
 
-TOKEN_FILE_NAME = "nomad_secrets.py"
+TOKEN_FILE_NAME = "nomad_secrets.py"  # noqa: S105 - a file name, not a secret
 """The local token file: one line NOMAD_TOKEN = "...", at the repo root or an app folder."""
 
-LEGACY_TOKEN_FILE_NAME = "secrets.py"
+LEGACY_TOKEN_FILE_NAME = "secrets.py"  # noqa: S105 - a file name, not a secret
 """Its old name, still read: at the repo root it shadows the stdlib secrets module (numpy and
 plotly then fail with "cannot import name randbits"), so a warning asks to rename it."""
 

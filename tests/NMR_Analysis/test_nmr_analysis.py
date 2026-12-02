@@ -124,7 +124,7 @@ def _spectrum(shifts, intensities, name="meas"):
 def test_overlay_draws_every_point_of_the_spectrum(loaded_manager):
     """A hidden 'keep points above 20x the median' filter left 2 of 6 points and joined them."""
     fig = NMRPlotManager.plot_overlay(loaded_manager.data, colors={})
-    for trace, (_, row) in zip(fig.data, loaded_manager.data.iterrows()):
+    for trace, (_, row) in zip(fig.data, loaded_manager.data.iterrows(), strict=False):
         assert len(trace.x) == len(row["chemical_shift"])
         assert list(trace.y) == list(row["intensity"])
 
