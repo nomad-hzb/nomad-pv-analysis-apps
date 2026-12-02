@@ -15,7 +15,8 @@ apps/<App>/
     gui_components.py     # ipywidgets panels
     <app>.ipynb           # cell 0 is the bootstrap cell, see rule 8
 shared/hysprint_utils/    # config, api_calls, access_token, auth_manager, batch_selection,
-                          # consistency, error_handler, plotting_utils, process_specs, schemas,
+                          # consistency, error_handler, measurement (base of the measurement
+                          # apps, #299), plotting_utils, process_specs, schemas,
                           # usage_tracking (logs to shared/log/)
 tests/<App>/              # conftest.py + test_<app>*.py, never inside apps/
 tests/conftest.py         # load-bearing, see gotchas
