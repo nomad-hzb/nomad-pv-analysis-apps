@@ -60,6 +60,8 @@ widget-free algorithm) and `training_log.py`, plus dev tools that are not part o
    with `importlib.util.spec_from_file_location` (under a unique name and, if the tests import
    them that way, the bare name). Fixtures only, never the network; live tests carry
    `@pytest.mark.live`.
+   Mutation tests (cosmic-ray, non-gating): targets in `scripts/mutation_test.py`, run by
+   `.github/workflows/mutation.yml`; logic layers only, never GUI modules (#303).
 10. No em-dashes in anything you write (code, docs, commits, PRs).
 11. No regressions: if satisfying a rule would break working behavior or a passing test,
     stop and flag it.
