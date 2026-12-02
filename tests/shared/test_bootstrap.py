@@ -341,9 +341,26 @@ def test_container_no_proxy_is_kept(bs, monkeypatch):
         monkeypatch.delenv(key, raising=False)
     monkeypatch.delenv("HYSPRINT_URL_BASE", raising=False)
     monkeypatch.setenv("NO_PROXY", "oasis.example.org,localhost")
-    bs._apply_proxy_env({})
+    bs._apply_proxy_env({"HTTPS_PROXY": "http://proxy.example.org:3128"})
     assert bs.os.environ["NO_PROXY"] == "oasis.example.org,localhost"
-    assert bs.os.environ["HTTPS_PROXY"] == bs.HZB_SE_PROXY
+    assert bs.os.environ["HTTPS_PROXY"] == "http://proxy.example.org:3128"
+
+
+def test_no_proxy_is_built_in(bs, monkeypatch):
+    """The proxy is deployment configuration: without one configured, none is applied,
+    whichever Oasis is in use (audit X7: no internal proxy address in the public repo)."""
+    for key in ("HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "HYSPRINT_URL_BASE"):
+        monkeypatch.delenv(key, raising=False)
+    bs._apply_proxy_env({})
+    assert not any(key in bs.os.environ for key in ("HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY"))
+    assert not hasattr(bs, "HZB_SE_PROXY")
+
+
+def test_container_proxy_wins_over_the_config_file(bs, monkeypatch):
+    monkeypatch.setenv("HTTPS_PROXY", "http://container.example.org:3128")
+    monkeypatch.delenv("HTTP_PROXY", raising=False)
+    bs._apply_proxy_env({"HTTPS_PROXY": "http://file.example.org:3128"})
+    assert bs.os.environ["HTTPS_PROXY"] == "http://container.example.org:3128"
 
 
 def test_pip_install_has_network_and_overall_timeouts(bs, monkeypatch):
@@ -457,15 +474,7 @@ def test_host_only_nomad_client_url_keeps_the_default_endpoint(bs, client_env):
     assert "HYSPRINT_API_ENDPOINT" not in bs.os.environ
 
 
-def test_hzb_se_from_nomad_client_url_keeps_the_hzb_proxy(bs, client_env):
-    client_env.setenv("NOMAD_CLIENT_URL", f"{bs.HZB_SE_URL_BASE}/nomad-oasis/api")
-    bs._apply_nomad_client_url()
-    bs._apply_proxy_env({})
-    assert bs.os.environ["HYSPRINT_URL_BASE"] == bs.HZB_SE_URL_BASE
-    assert bs.os.environ["HTTPS_PROXY"] == bs.HZB_SE_PROXY
-
-
-def test_other_oasis_from_nomad_client_url_gets_no_hzb_proxy(bs, client_env):
+def test_oasis_from_nomad_client_url_gets_no_proxy(bs, client_env):
     client_env.setenv("NOMAD_CLIENT_URL", "http://172.17.0.1:8000/nomad-oasis/api")
     bs._apply_nomad_client_url()
     bs._apply_proxy_env({})
@@ -474,11 +483,11 @@ def test_other_oasis_from_nomad_client_url_gets_no_hzb_proxy(bs, client_env):
 
 
 @pytest.mark.parametrize("host", ["0.0.0.0", "[::]"])
-def test_unspecified_host_keeps_hzb_se_and_its_proxy(bs, client_env, host):
+def test_unspecified_host_keeps_the_default_oasis(bs, client_env, host):
     # What HZB SE actually sets (checked 2026-11-11): must behave as if it were unset.
     client_env.setenv("NOMAD_CLIENT_URL", f"http://{host}/nomad-oasis/api")
     bs._apply_nomad_client_url()
     bs._apply_proxy_env({})
     assert "HYSPRINT_URL_BASE" not in bs.os.environ
     assert "HYSPRINT_API_ENDPOINT" not in bs.os.environ
-    assert bs.os.environ["HTTPS_PROXY"] == bs.HZB_SE_PROXY
+    assert "HTTPS_PROXY" not in bs.os.environ
