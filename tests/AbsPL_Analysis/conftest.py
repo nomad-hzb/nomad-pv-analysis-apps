@@ -19,6 +19,13 @@ sys.modules["dm_abspl"] = _dm
 sys.modules["data_manager"] = _dm
 _spec.loader.exec_module(_dm)
 
+sys.modules.pop("plot_manager", None)
+_pm_spec = importlib.util.spec_from_file_location("pm_abspl", _APP_DIR / "plot_manager.py")
+_pm = importlib.util.module_from_spec(_pm_spec)
+sys.modules["pm_abspl"] = _pm
+sys.modules["plot_manager"] = _pm
+_pm_spec.loader.exec_module(_pm)
+
 from data_manager import AbsPlDataManager  # noqa: E402
 
 FIXTURE_PATH = Path(__file__).parents[2] / "apps" / "AbsPL_Analysis" / "demo" / "api_responses.json"
