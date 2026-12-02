@@ -943,6 +943,50 @@ def condition_report(summary: dict) -> list:
     return lines
 
 
+FILTER_SUMMARY_SHEET = "Filter_summary"
+
+
+def write_filter_summary_sheet(wb, summary: dict):
+    """The Filtering Results as a sheet (#286): the record counts, the share of samples
+    checked per combination of conditions, the samples of each combination with their
+    cells, and the share per single condition."""
+    checked = summary["samples_checked"]
+
+    def share(n):
+        return round(100 * n / checked, 1) if checked else 0.0
+
+    sheet = wb.create_sheet(title=FILTER_SUMMARY_SHEET)
+    rows = [
+        ["Filtering Results"],
+        ["Original dataset (records)", summary["original"]],
+        ["Excluded by sample selection (records)", summary["by_selection"]],
+        ["Excluded by filter conditions (records)", summary["by_conditions"]],
+        ["Final dataset (records)", summary["final"]],
+        ["Retention rate (%)", round(summary["retention"], 1)],
+        ["Samples checked", checked],
+        [],
+        ["Removed by combined filter conditions (each sample once)"],
+        ["Conditions", "Samples", "% of total"],
+    ]
+    groups = summary["condition_groups"]
+    rows += [[", ".join(c), len(s), share(len(s))] for c, s in groups]
+    rows += [[], ["Samples per combination"], ["Conditions", "Sample", "Cells"]]
+    for conditions, samples in groups:
+        for sample in sorted(samples, key=str):
+            rows.append([", ".join(conditions), sample, ", ".join(samples[sample])])
+    rows += [
+        [],
+        ["Removed per individual filter condition"],
+        ["Condition", "Samples", "% of total"],
+    ]
+    rows += [[c, n, share(n)] for c, n in summary["samples_per_condition"].items()]
+    for row in rows:
+        sheet.append(row)
+    sheet.column_dimensions["A"].width = 48
+    sheet.column_dimensions["B"].width = 28
+    return sheet
+
+
 # Excel column of each plotted variable (PCE -> PCE(%)).
 EXPORT_COLUMNS = {
     "PCE": "PCE(%)",
@@ -971,10 +1015,12 @@ _NOT_EXPORTED_BOXPLOTS = (
 )
 
 
-def build_analysis_workbook(filtered, omitted, filter_params, plot_selections):
-    """The Excel analysis export: an "All_data" sheet with the filtered rows, then one
-    sheet (data plus statistics) per variable of every selected boxplot. Jsc/J_mpp are
-    stored negative (the raw JV-curve sign convention) and are exported as magnitudes."""
+def build_analysis_workbook(filtered, omitted, filter_params, plot_selections, filter_results=None):
+    """The Excel analysis export: an "All_data" sheet with the filtered rows, a
+    "Filter_summary" sheet if filter_results (filter_summary of the last Apply Filter) is
+    given, then one sheet (data plus statistics) per variable of every selected boxplot.
+    Jsc/J_mpp are stored negative (the raw JV-curve sign convention) and are exported as
+    magnitudes."""
     wb = openpyxl.Workbook()
     wb.remove(wb.active)
     export_data = flip_current_density_sign(filtered)
@@ -984,6 +1030,8 @@ def build_analysis_workbook(filtered, omitted, filter_params, plot_selections):
     main_sheet.append([])
     for r in dataframe_to_rows(export_data, index=True, header=True):
         main_sheet.append(r)
+    if filter_results is not None:
+        write_filter_summary_sheet(wb, filter_results)
 
     filtered_info = (
         flip_current_density_sign(omitted) if omitted is not None else pd.DataFrame(),

@@ -92,7 +92,10 @@ The tabs are used from left to right.
    - *Plots*: a zip with every plot as HTML, and as PNG where the image export works.
    - *JV Data (CSV)* and *JV Curves (CSV)*: all data or only the filtered data.
    - *Excel summary*: a workbook (`collected_data.xlsx`) with the full data in the sheet
-     *All_data* and further analysis sheets.
+     *All_data*, after *Apply Filter* the sheet *Filter_summary* (the *Filtering Results*:
+     record counts, samples and share per combination of conditions, the samples of each
+     combination with their cells, and samples and share per condition), and further analysis
+     sheets.
    - *Everything together*: one zip with the plots and the workbook.
 
    Each download starts by itself. If one does not, check whether the browser blocks downloads
