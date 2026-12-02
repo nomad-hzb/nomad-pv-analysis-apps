@@ -1,0 +1,62 @@
+# Mutation testing of the widget-free app layers (#303). Never a required check: survivors are
+# a to-do list for the tests. Targets live in scripts/mutation_test.py; each one's summary goes
+# to the run page, the survivors with their diffs to the "mutation-<target>" artifact.
+name: Mutation tests
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: "One target from scripts/mutation_test.py (empty: all)"
+        required: false
+        default: ""
+  schedule:
+    - cron: "47 4 * * 1" # Mondays, before the working day
+  pull_request:
+    paths:
+      - scripts/mutation_test.py
+      - .github/workflows/mutation.yml
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.targets.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - id: targets
+        env:
+          TARGET: ${{ inputs.target }}
+        run: echo "matrix=$(python scripts/mutation_test.py --matrix "$TARGET")" >> "$GITHUB_OUTPUT"
+
+  mutate:
+    needs: plan
+    name: "Mutation: ${{ matrix.target }}"
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install the suite's dependencies and cosmic-ray
+        run: |
+          python scripts/ci_install_test_deps.py "${{ matrix.suite }}"
+          python -m pip install "cosmic-ray>=8.9,<9"
+      - name: Mutate and test
+        run: python scripts/mutation_test.py "${{ matrix.target }}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mutation-${{ matrix.target }}
+          path: mutation-report/${{ matrix.target }}/*.md
+          if-no-files-found: ignore
