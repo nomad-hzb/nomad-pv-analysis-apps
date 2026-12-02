@@ -1,0 +1,56 @@
+name: Live tests
+
+# The tests in tests/live against a real NOMAD Oasis: API reachability, token, the
+# smart_databaser field mapping, SEM raw downloads, and whether the demo data still matches
+# real entries (test_demo_schema_drift.py). Read-only: the upload test needs
+# DISPOSABLE_UPLOAD_ID, which this workflow never sets.
+#
+# Needs two repository secrets: NOMAD_URL (the API, e.g. https://<oasis>/nomad-oasis/api/v1)
+# and NOMAD_TOKEN (a long-lived token: normal ones expire within days). Without them the run
+# ends green with a notice.
+
+on:
+  schedule:
+    - cron: "17 5 * * 1" # Mondays 05:17 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  live:
+    name: Live tests against NOMAD
+    runs-on: ubuntu-latest
+    env:
+      NOMAD_URL: ${{ secrets.NOMAD_URL }}
+      NOMAD_TOKEN: ${{ secrets.NOMAD_TOKEN }}
+      DISPOSABLE_UPLOAD_ID: ""
+    steps:
+      - name: Secrets present?
+        id: secrets
+        run: |
+          if [ -n "$NOMAD_URL" ] && [ -n "$NOMAD_TOKEN" ]; then
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::NOMAD_URL or NOMAD_TOKEN secret not set; live tests skipped."
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v4
+        if: steps.secrets.outputs.ok == 'true'
+
+      - uses: actions/setup-python@v5
+        if: steps.secrets.outputs.ok == 'true'
+        with:
+          python-version: "3.12"
+
+      # shared/ plus what the smart_databaser test imports (it reaches Excel_creator too).
+      - name: Install dependencies
+        if: steps.secrets.outputs.ok == 'true'
+        run: |
+          python scripts/ci_install_test_deps.py smart_databaser
+          python scripts/ci_install_test_deps.py Excel_creator
+
+      - name: Run live tests
+        if: steps.secrets.outputs.ok == 'true'
+        run: python -m pytest tests/live -m live -v -rs
