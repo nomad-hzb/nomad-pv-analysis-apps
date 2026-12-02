@@ -115,8 +115,8 @@ _ = runpy.run_path("../../bootstrap.py")
 ```
 The `_ =` stops the notebook from rendering bootstrap's globals. bootstrap.py applies
 `oasis_local_config.py` (every uppercase string becomes an env var; container variables win),
-applies the HZB outbound proxy by default for the HZB SE Oasis (opt out with
-`HTTP_PROXY = ""`/`HTTPS_PROXY = ""`), installs `shared/` and inserts it into `sys.path` (that
+applies a proxy only when the container or `oasis_local_config.py` sets one (no address is
+built in; never add one to the repo), installs `shared/` and inserts it into `sys.path` (that
 insert fixes "the app needs two runs"; keep it), installs the app's own pyproject deps once per
 container, on every launch installs the newest release tag of each `[tool.hysprint.track-tags]`
 entry (ISA_Previewer: insitu_analyser, any line; never turn a tracked package back into a fixed

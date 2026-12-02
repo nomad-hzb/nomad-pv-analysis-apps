@@ -6,9 +6,10 @@ cosmetic: hysprint_utils.config reads HYSPRINT_URL_BASE at import time, and
 pip reaches PyPI for build dependencies, so both need the environment in
 place before they run.
 
-Overrides are opt-in. The one built-in default is the HZB outbound proxy for
-the HZB SE Oasis (see HZB_SE_PROXY); every other deployment gets nothing it
-did not ask for. A deployment that needs overrides creates
+Overrides are opt-in: a deployment gets nothing it did not ask for, the
+outbound proxy included. A proxy comes from the container (for NORTH, the
+tool definition on the Oasis) or from oasis_local_config.py, never from this
+repository. A deployment that needs overrides creates
 oasis_local_config.py next to this file (gitignored, same pattern as
 nomad_secrets.py) assigning plain uppercase strings:
 
@@ -60,14 +61,6 @@ REPO_ROOT = Path(__file__).resolve().parent
 
 PROXY_KEYS = ("HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY")
 
-# The HZB SE Oasis sits behind the HZB outbound proxy, so its containers cannot
-# reach PyPI, GitHub or the Oasis itself without it. Applied only while the
-# configured Oasis is the HZB SE one and nothing else has set a proxy; any
-# other deployment is left alone. Opt out with `HTTP_PROXY = ""` and
-# `HTTPS_PROXY = ""` in oasis_local_config.py.
-HZB_SE_URL_BASE = "https://nomad-hzb-se.helmholtz-berlin.de"
-HZB_SE_PROXY = "http://proxy.csn29.bessy.de:3128"
-
 
 def _load_local_config() -> dict[str, str]:
     """Return the uppercase string assignments in oasis_local_config.py, if any."""
@@ -101,9 +94,8 @@ def _apply_nomad_client_url() -> None:
     """Point the apps at the Oasis that started this NORTH tool, unless told otherwise.
 
     Runs after _apply_config_env, so an explicit HYSPRINT_URL_BASE (container or
-    oasis_local_config.py) always wins, and before _apply_proxy_env, so the HZB SE proxy
-    default follows the Oasis actually in use. Without this, an Oasis other than HZB SE with
-    no override sent its tool token to HZB SE (rejected) through the HZB proxy.
+    oasis_local_config.py) always wins. Without this, an Oasis other than HZB SE with no
+    override sent its tool token to HZB SE (rejected).
     """
     if os.environ.get("HYSPRINT_URL_BASE"):
         return
@@ -113,7 +105,7 @@ def _apply_nomad_client_url() -> None:
     parsed = urlsplit(client_url)
     # HZB SE sets NOMAD_CLIENT_URL=http://0.0.0.0/nomad-oasis/api: the address NOMAD listens on,
     # not one a client can call. An unspecified host says nothing about the Oasis, so it falls
-    # back to the default (and, on HZB SE, to the HZB proxy) as before.
+    # back to the default as before.
     if parsed.scheme not in ("http", "https") or parsed.hostname in (None, "", "0.0.0.0", "::"):
         logger.warning("Ignoring unusable NOMAD_CLIENT_URL %r", client_url)
         return
@@ -130,14 +122,13 @@ def _apply_nomad_client_url() -> None:
 
 
 def _apply_proxy_env(config: dict[str, str]) -> None:
+    """Export the proxy from oasis_local_config.py, unless the container already sets one.
+
+    There is no built-in proxy: a deployment behind one (HZB SE, CE-AME) sets it in the
+    container environment (the NORTH tool definition) or in oasis_local_config.py.
+    """
     if os.environ.get("HTTP_PROXY") or os.environ.get("HTTPS_PROXY"):
         return
-
-    # _apply_config_env and _apply_nomad_client_url have already set HYSPRINT_URL_BASE if
-    # anything names the Oasis.
-    uses_hzb_se = os.environ.get("HYSPRINT_URL_BASE", HZB_SE_URL_BASE) == HZB_SE_URL_BASE
-    if uses_hzb_se and "HTTP_PROXY" not in config and "HTTPS_PROXY" not in config:
-        config = {**config, "HTTP_PROXY": HZB_SE_PROXY, "HTTPS_PROXY": HZB_SE_PROXY}
 
     http_proxy = config.get("HTTP_PROXY")
     https_proxy = config.get("HTTPS_PROXY")
