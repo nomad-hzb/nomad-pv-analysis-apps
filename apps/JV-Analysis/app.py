@@ -19,6 +19,7 @@ import pandas as pd
 from data_manager import (
     DataManager,
     build_analysis_workbook,
+    condition_report,
     conditions_from_inputs,
     curves_for_rows,
     filter_summary,
@@ -68,6 +69,9 @@ class JVAnalysisApp:
         # Application state
         self.is_conditions = False
         self.global_plot_data = {"figs": [], "names": [], "workbook": None}
+        # filter_summary of the last Apply Filter, for the Excel export; None after a skip
+        # or a new load
+        self.last_filter_summary = None
 
         # Initialize UI components
         self._init_ui_components()
@@ -276,6 +280,7 @@ class JVAnalysisApp:
     def _after_data_loaded(self):
         """Steps after any successful load (batch or demo): sample selection, summary,
         variables menu, next tab."""
+        self.last_filter_summary = None
         # A new load replaces the previous one: clear what was shown for it further on
         # (other measurements, variables status, filter results, plots).
         for output in (
@@ -525,6 +530,7 @@ If you tested specific variables or conditions for each sample, please write the
                 )
 
                 summary = filter_summary(len(data["jvc"]), filtered_df, omitted_df, selected_items)
+                self.last_filter_summary = summary
                 final_count = summary["final"]
                 print("Filtering Results:")
                 print("   Original dataset: %d records" % summary["original"])
@@ -533,12 +539,8 @@ If you tested specific variables or conditions for each sample, please write the
                 print("   Final dataset: %d records" % final_count)
                 print("   Retention rate: %.1f%%" % summary["retention"])
 
-                if summary["removed_by_condition"]:
-                    print("\n📋 Removed by filter conditions:")
-                    for condition, samples in sorted(summary["removed_by_condition"].items()):
-                        print("\n• %s:" % condition)
-                        for s, cells in sorted(samples.items()):
-                            print("     %s [%s]" % (s, ", ".join(sorted(cells))))
+                for line in condition_report(summary):
+                    print(line)
 
                 if final_count > 0:
                     print("\n✅ Filtering complete! Switching to plotting tab.")
@@ -561,6 +563,7 @@ If you tested specific variables or conditions for each sample, please write the
         with self.filter_ui.main_output:
             clear_output(wait=True)
             self.data_manager.apply_filters([], "Both", None)
+            self.last_filter_summary = None
             total = len(data["jvc"])
             print("Skipped filters — all %d records passed to plotting." % total)
             self._enable_tab(3)
@@ -619,6 +622,7 @@ If you tested specific variables or conditions for each sample, please write the
                 self.data_manager.get_omitted_data(),
                 self.data_manager.get_filter_parameters(),
                 plot_selections,
+                filter_results=self.last_filter_summary,
             )
 
             # Use the precisely matched curves data instead of all curves

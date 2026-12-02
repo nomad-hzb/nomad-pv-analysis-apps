@@ -240,24 +240,44 @@ def _resolve(text, x, custom):
     return text
 
 
+JV_LINE = "JV line"
+
+
 def _points(fig):
-    """(value, {hover label: shown value}) for every drawn point of every box trace."""
+    """(value, {hover label: shown value}) for every drawn point of every box trace; the
+    last hover line, the bare Voc/Jsc/FF/PCE line (#286), under JV_LINE."""
     out = []
     for trace in fig.data:
         fields = {}
-        for part in trace.hovertemplate.replace("<extra></extra>", "").split("<br>"):
+        parts = trace.hovertemplate.replace("<extra></extra>", "").split("<br>")
+        for part in parts:
             for sep in (": ", "="):
                 label, _, value = part.partition(sep)
                 if label in HOVER:
                     fields[label] = value
                     break
         assert set(fields) == set(HOVER), trace.hovertemplate
+        assert parts[-1].startswith("%{customdata[") and parts[-1].endswith("]}"), parts[-1]
+        fields[JV_LINE] = parts[-1]
         xs = trace.x if trace.x is not None else [None] * len(trace.y)
         for x, value, custom in zip(xs, trace.y, trace.customdata):
             if not pd.isna(value):
                 shown = {label: _resolve(v, x, custom) for label, v in fields.items()}
                 out.append((float(value), shown))
     return out
+
+
+def _jv_line(row):
+    pce = "n/a" if pd.isna(row["PCE(%)"]) else f"{row['PCE(%)']:.2f}%"
+    return (
+        f"Voc: {row['Voc(V)']:.3f} V, Jsc: {abs(row['Jsc(mA/cm2)']):.2f} mA/cm², "
+        f"FF: {row['FF(%)']:.1f}%, PCE: {pce}"
+    )
+
+
+def test_jv_line_reads_the_row_with_jsc_as_a_magnitude(hover_df):
+    assert _jv_line(hover_df.iloc[0]) == "Voc: 1.000 V, Jsc: 20.00 mA/cm², FF: 70.0%, PCE: 10.00%"
+    assert _jv_line(hover_df.iloc[1]).endswith("PCE: n/a")
 
 
 def _check(fig_or_figs, df, columns=("PCE(%)",)):
@@ -268,6 +288,7 @@ def _check(fig_or_figs, df, columns=("PCE(%)",)):
         values = rows[column].abs() if column.startswith("Jsc") else rows[column]
         for value, (_, row) in zip(values, rows.iterrows()):
             expected[float(value)] = {label: str(row[col]) for label, col in HOVER.items()}
+            expected[float(value)][JV_LINE] = _jv_line(row)
     points = [p for fig in figs for p in _points(fig)]
     assert sorted(v for v, _ in points) == sorted(expected)
     for value, shown in points:
@@ -313,3 +334,95 @@ def test_big_four_subplots_hover_names_every_field(
         hover_df, filtered_info, var_x=var_x, direction_split=direction_split
     )
     _check(fig, hover_df, BIG_FOUR)
+
+
+# ---------------------------------------------------------------------------
+# Bar plot type: share of samples the filter conditions removed measurements of (#286)
+# ---------------------------------------------------------------------------
+
+FF, JSC, VOC = "FF(%) < 89", "Jsc(mA/cm2) > -19", "Voc(V) < 1"
+
+
+@pytest.fixture
+def filter_run():
+    """(filtered, omitted, complete) of a filter run over 5 samples: A fails all three
+    conditions, B and C fail FF, D fails Voc in one direction, E passes."""
+    rows = [
+        ("A", "a", "Reverse", [FF, JSC]),
+        ("A", "a", "Forward", [VOC]),
+        ("B", "a", "Reverse", [FF]),
+        ("C", "a", "Reverse", [FF]),
+        ("D", "a", "Reverse", []),
+        ("D", "a", "Forward", [VOC]),
+        ("E", "a", "Reverse", []),
+    ]
+    complete = pd.DataFrame(
+        {
+            "sample": [r[0] for r in rows],
+            "cell": [r[1] for r in rows],
+            "direction": [r[2] for r in rows],
+            "filter_reason": [", ".join(r[3]) + (", " if r[3] else "") for r in rows],
+        }
+    )
+    kept = complete["filter_reason"] == ""
+    return complete[kept], complete[~kept], complete
+
+
+def _bars(fig):
+    (trace,) = fig.data
+    assert trace.type == "bar" and trace.orientation == "h"
+    return list(trace.y), [round(x, 1) for x in trace.x], list(trace.text)
+
+
+def test_plot_type_bar_offers_the_two_filter_views_and_maps_to_their_codes():
+    from gui_components import PlotUI
+    from plot_manager import FILTER_BAR_CODES, plot_list_from_voila
+
+    ui = PlotUI()
+    row = ui._create_plot_type_row()
+    assert "Bar" in row.children[0].options
+    row.children[0].value = "Bar"
+    assert list(row.children[1].options) == ["Filters combined", "Filters individual"]
+    assert row.children[1].value == "Filters combined"
+    ui.plot_type_groups = [row]
+    for option1, code in FILTER_BAR_CODES.items():
+        row.children[1].value = option1
+        assert plot_list_from_voila(ui.get_plot_selections()) == [code]
+    assert len(set(FILTER_BAR_CODES.values())) == 2
+
+
+@pytest.mark.parametrize(
+    "option1, labels, shares",
+    [
+        # ties keep the report order (most conditions first)
+        ("Filters combined", [FF, f"{FF}, {JSC}, {VOC}", VOC], [40.0, 20.0, 20.0]),
+        ("Filters individual", [FF, VOC, JSC], [60.0, 40.0, 20.0]),
+    ],
+)
+def test_filter_bar_shows_the_share_of_samples_checked_largest_first(
+    filter_run, option1, labels, shares
+):
+    from plot_manager import plotting_string_action
+
+    filtered, omitted, complete = filter_run
+    figs, names = plotting_string_action(
+        [("Bar", option1, "", False)],
+        (filtered, complete, pd.DataFrame()),
+        (omitted, [], False, ".", []),
+    )
+    assert len(figs) == 1 and names[0].startswith("bar_filters_")
+    shown_labels, shown_shares, texts = _bars(figs[0])
+    assert (shown_labels, shown_shares) == (labels, shares)
+    assert texts == [f"{p:.1f}% ({round(p * 5 / 100)})" for p in shares]
+    assert "of 5 samples" in figs[0].data[0].hovertemplate
+    assert figs[0].layout.yaxis.autorange == "reversed"  # first bar on top
+
+
+def test_filter_bar_says_so_when_the_conditions_removed_nothing(plot_manager, filter_run):
+    from data_manager import filter_summary
+
+    filtered, _, complete = filter_run
+    summary = filter_summary(len(filtered), filtered, filtered.iloc[:0], None)
+    fig, _ = plot_manager.create_filter_bar(summary, combined=True)
+    assert _bars(fig)[0] == []
+    assert "removed no measurements" in fig.layout.annotations[0].text
