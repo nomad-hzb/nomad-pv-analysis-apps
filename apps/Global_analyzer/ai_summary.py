@@ -906,7 +906,7 @@ class AISummaryPanel:
                 self.followup_button,
                 self.clear_history_button,
             ],
-            layout=widgets.Layout(margin="8px 0px", gap="8px", flex_wrap="wrap"),
+            layout=widgets.Layout(margin="8px 0px", flex_wrap="wrap"),
         )
 
         self._root = widgets.VBox(

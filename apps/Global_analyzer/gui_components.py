@@ -232,7 +232,7 @@ class GUIManager:
                 "border": "1px solid #ddd",
                 "padding": "4px",
                 "min_height": "30px",
-                "margin_top": "4px",
+                "margin": "4px 0 0 0",
             }
         )
 
@@ -281,7 +281,7 @@ class GUIManager:
         self.results_checklist_box = widgets.VBox(
             layout={
                 "max_height": "220px",
-                "overflow_y": "auto",
+                "overflow": "auto",
                 "border": "1px solid #ddd",
                 "padding": "4px",
             }
@@ -301,7 +301,7 @@ class GUIManager:
         self.categorical_checklist_box = widgets.VBox(
             layout={
                 "max_height": "160px",
-                "overflow_y": "auto",
+                "overflow": "auto",
                 "border": "1px solid #ddd",
                 "padding": "4px",
             }
@@ -385,7 +385,7 @@ class GUIManager:
                 "border": "1px solid #ddd",
                 "padding": "6px",
                 "min_height": "34px",
-                "margin_top": "6px",
+                "margin": "6px 0 0 0",
             }
         )
 
@@ -395,7 +395,7 @@ class GUIManager:
         self.sample_exclusion_checklist_box = widgets.VBox(
             layout={
                 "max_height": "220px",
-                "overflow_y": "auto",
+                "overflow": "auto",
                 "border": "1px solid #ddd",
                 "padding": "4px",
             }
@@ -860,7 +860,7 @@ class GUIManager:
         # Box's children stretch to the full container width by default, which
         # turns short preset buttons into full-width bars.
         button_row = widgets.HBox(
-            buttons, layout={"flex_flow": "row wrap", "align_items": "flex-start", "gap": "8px"}
+            buttons, layout={"flex_flow": "row wrap", "align_items": "flex-start"}
         )
         accordion = widgets.Accordion(
             children=[button_row],

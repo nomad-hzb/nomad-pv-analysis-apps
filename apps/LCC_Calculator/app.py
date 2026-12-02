@@ -211,6 +211,6 @@ class LCCCalculatorApp:
                 self._export_panel.widget,
                 admin_section,
             ],
-            layout=widgets.Layout(padding="12px", gap="8px"),
+            layout=widgets.Layout(padding="12px"),
         )
         ipydisplay(app_layout)

@@ -6,7 +6,7 @@ import json
 import logging
 import math
 import warnings
-from datetime import datetime
+from datetime import datetime, timezone
 
 import numpy as np
 import pandas as pd
@@ -882,7 +882,8 @@ class DataManager:
         """
         from hysprint_utils.api_calls import edit_entry
 
-        computed_at = datetime.utcnow().isoformat()
+        # naive UTC, as utcnow() wrote it (utcnow is deprecated)
+        computed_at = datetime.now(timezone.utc).replace(tzinfo=None).isoformat()
         outcomes = []
         written_entry_ids: set[str] = set()
 

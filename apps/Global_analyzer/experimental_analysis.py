@@ -242,7 +242,8 @@ def compute_process_drift(df: pd.DataFrame, param_col: str, datetime_col: str = 
     working = df[[param_col, datetime_col]].copy()
     if "sample_id" in df.columns:
         working["sample_id"] = df["sample_id"]
-    working[datetime_col] = pd.to_datetime(working[datetime_col], errors="coerce")
+    # "mixed": each value parsed on its own, as pandas fell back to anyway (with a warning)
+    working[datetime_col] = pd.to_datetime(working[datetime_col], errors="coerce", format="mixed")
     working = working.dropna(subset=[param_col, datetime_col])
     if "sample_id" in working.columns:
         working = working.groupby("sample_id", as_index=False).agg(

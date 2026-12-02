@@ -357,7 +357,13 @@ def get_categorical_columns(df: pd.DataFrame, exclude: Optional[List[str]] = Non
     exclude = set(exclude) if exclude else {"sample_id"}
     n_rows = len(df)
     categorical_cols = []
-    for col in df.select_dtypes(include="object").columns:
+    # object and string dtypes alike (pandas 3 stops counting str as "object")
+    text_dtypes = [
+        c
+        for c in df.columns
+        if pd.api.types.is_object_dtype(df[c]) or isinstance(df[c].dtype, pd.StringDtype)
+    ]
+    for col in text_dtypes:
         if col in exclude:
             continue
         try:
