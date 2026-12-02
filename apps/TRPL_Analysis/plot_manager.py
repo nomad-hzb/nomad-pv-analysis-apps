@@ -47,7 +47,7 @@ class TRPLPlotManager:
                     continue  # the analysis could not process this trace (None or NaN)
                 t = np.array(row["time_s"]) * 1e9  # seconds -> ns
             else:
-                t = np.array(row["time"]) * 1e9  # raw archive time, seconds (see data_manager)
+                t = np.array(row["time"], dtype=float)  # raw archive time, already in ns
             y = np.array(row[y_col], dtype=float)
             if normalize and np.nanmax(y) > 0:
                 y = y / np.nanmax(y)

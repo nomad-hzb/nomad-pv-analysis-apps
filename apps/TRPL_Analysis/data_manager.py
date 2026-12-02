@@ -259,12 +259,12 @@ class TRPLDataManager:
 # Analysis (pure numpy, no widgets): units, noise floor, carrier density, differential lifetime
 # ---------------------------------------------------------------------------
 
-# NOMAD stores a quantity declared with a unit in SI base units, so the TRPL `time` (schema
-# unit ns) arrives in seconds: the demo fixture steps by 1e-9. This is the ONE place that
-# unit is decided; every analysis step below works in seconds. (The old code divided the same
-# vector by 1e12 in the analysis, as if it were picoseconds, and multiplied it by 1e9 for the
-# plot, as if it were seconds: one of the two was always wrong by twelve orders of magnitude.)
-TIME_TO_SECONDS = 1.0
+# The archive API returns a quantity in its declared unit, and the TRPL `time` is declared in
+# ns (TRPLProperties in nomad-baseclasses). Checked on a real HZB SE entry on 2026-12-02: time
+# 1, 2, ..., 32768 with ns_per_bin 1.0. This is the ONE place that unit is decided; every
+# analysis step below works in seconds. (Until TRPL 0.3.0 this was 1.0, taken from a
+# hand-written demo fixture in seconds: real results were off by a factor 1e9.)
+TIME_TO_SECONDS = 1e-9
 
 HC_J_M = 1.98645e-25  # Planck constant x speed of light [J m]
 UW_TO_W = 1e-6

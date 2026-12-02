@@ -12,8 +12,8 @@ nothing back.
 
 TRPL measurement entries (type `HySprint_TimeResolvedPhotoluminescence`) of the samples in a batch, with the
 time axis and the counts per time bin. If the batch has no registered samples, the app looks for
-TRPL entries in the same upload as the batch. Time is taken in seconds (NOMAD stores it in SI
-units) and the width of a time bin is derived from the time axis itself. The measurement
+TRPL entries in the same upload as the batch. The time axis is read in ns (the unit NOMAD
+stores it in) and the width of a time bin is derived from the time axis itself. The measurement
 settings (repetition rate, power, integration time and so on) are not stored with the data: you
 enter them in the app.
 
