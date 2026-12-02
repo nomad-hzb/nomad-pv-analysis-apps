@@ -478,19 +478,8 @@ class StatPlotsMixin:
         """Create a histogram with statistics"""
         logger.debug("📊 Creating histogram with %s records for %s", len(df), var_y)
 
-        names_dict = {
-            "voc": "Voc(V)",
-            "jsc": "Jsc(mA/cm2)",
-            "ff": "FF(%)",
-            "pce": "PCE(%)",
-            "vmpp": "V_mpp(V)",
-            "jmpp": "J_mpp(mA/cm2)",
-            "pmpp": "P_mpp(mW/cm2)",
-            "rser": "R_series(Ohmcm2)",
-            "rshu": "R_shunt(Ohmcm2)",
-        }
-
-        pl_y = names_dict[var_y]
+        # the shared column map: a local copy here lacked "vocxff" (KeyError, no figure, #305)
+        pl_y = self.PARAM_COLUMNS[var_y]
 
         # Determine number of bins
         bins = {"voc": 20, "jsc": 30}.get(var_y, 40)

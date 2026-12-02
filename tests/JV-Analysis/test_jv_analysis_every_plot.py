@@ -212,7 +212,7 @@ SELECTIONS = (
     + [("Boxplot", "The big 4: Voc, Jsc, FF, PCE", g) for g in ("by Sample", "by Variable")]
     + [("Boxplot", "The big 4: Voc, Jsc, FF, PCE", "by Batch", True)]
     + [("Boxplot (omitted)", "PCE", group) for group in GROUPS]
-    + [("Histogram", param, "") for param in PARAMS if param != "Voc x FF"]
+    + [("Histogram", param, "") for param in PARAMS]
     + [("JV Curve", option, "Show JV summary") for option in CURVES]
     + [("JV Curve", "Best device overall", "Hide JV summary")]
     + [
@@ -271,11 +271,6 @@ def test_best_device_plot_shows_the_best_kept_cell(analysed, tmp_path):
     assert any(start == pytest.approx(best["Jsc(mA/cm2)"]) for start in starts)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="Bug: Histogram of 'Voc x FF' is offered in the GUI but create_histogram has no "
-    "'vocxff' entry (KeyError, no figure).",
-)
 def test_histogram_of_voc_x_ff(analysed, tmp_path):
     dm, filtered, _ = analysed
     figs, _ = _render(dm, filtered, [("Histogram", "Voc x FF", "")], tmp_path)
