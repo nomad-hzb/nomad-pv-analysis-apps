@@ -31,23 +31,72 @@ HOVER_FIELDS = (
 )
 HOVER_LABELS = dict(HOVER_FIELDS)
 
+# The last hover line of a boxplot point, in this order: (column, label, format) (#286).
+JV_SUMMARY_FIELDS = (
+    ("Voc(V)", "Voc", "{:.3f} V"),
+    ("Jsc(mA/cm2)", "Jsc", "{:.2f} mA/cm²"),
+    ("FF(%)", "FF", "{:.1f}%"),
+    ("PCE(%)", "PCE", "{:.2f}%"),
+)
+JV_SUMMARY_COLUMN = "jv_summary"
+
 
 def _hover_columns(frame):
     """The HOVER_FIELDS columns frame has."""
     return [column for column, _ in HOVER_FIELDS if column in frame.columns]
 
 
+def _jv_summary(frame):
+    """Per row of frame, one line with its Voc, Jsc, FF and PCE, e.g. "Voc: 1.123 V,
+    Jsc: 23.45 mA/cm², FF: 79.1%, PCE: 21.34%". Jsc as a magnitude, as the boxplots draw
+    it; a missing value reads n/a. None if frame has none of the four columns."""
+    parts = []
+    for column, label, spec in JV_SUMMARY_FIELDS:
+        if column not in frame.columns:
+            continue
+        values = pd.to_numeric(frame[column], errors="coerce")
+        if column.startswith("Jsc"):
+            values = values.abs()
+        parts.append([f"{label}: " + ("n/a" if pd.isna(v) else spec.format(v)) for v in values])
+    if not parts:
+        return None
+    return pd.Series([", ".join(row) for row in zip(*parts)], index=frame.index, dtype=object)
+
+
+def _px_hover_columns(data):
+    """hover_data for a px.box of data: the HOVER_FIELDS columns, then the Voc/Jsc/FF/PCE
+    line, which this adds to data as a column. Pass the figure to _unlabel_jv_summary."""
+    columns = _hover_columns(data)
+    summary = _jv_summary(data)
+    if summary is not None:
+        data[JV_SUMMARY_COLUMN] = summary
+        columns.append(JV_SUMMARY_COLUMN)
+    return columns
+
+
+def _unlabel_jv_summary(fig):
+    """px writes hover_data as "column=value"; show the Voc/Jsc/FF/PCE line bare."""
+    for trace in fig.data:
+        if trace.hovertemplate:
+            trace.hovertemplate = trace.hovertemplate.replace(f"{JV_SUMMARY_COLUMN}=", "")
+
+
 def _hover_point(frame, index):
-    """customdata for the points frame.loc[index] and the hovertemplate lines naming them.
+    """customdata for the points frame.loc[index], the hovertemplate lines naming them and
+    the last line, their Voc, Jsc, FF and PCE (_jv_summary; "" if frame has none).
 
     index must be the rows actually drawn (after dropna on y), or the names of the points
     after a dropped value would shift onto the wrong points."""
     columns = _hover_columns(frame)
-    customdata = frame.loc[index, columns].astype(object).fillna("").values
+    points = frame.loc[index, columns].astype(object).fillna("")
     lines = "<br>".join(
         f"{HOVER_LABELS[column]}: %{{customdata[{i}]}}" for i, column in enumerate(columns)
     )
-    return customdata, lines
+    summary = _jv_summary(frame.loc[index])
+    if summary is None:
+        return points.values, lines, ""
+    points[JV_SUMMARY_COLUMN] = summary
+    return points.values, lines, f"<br>%{{customdata[{len(columns)}]}}"
 
 
 def _parse_custom_order(order_str):
@@ -230,7 +279,7 @@ class StatPlotsMixin:
             for direction in ["Reverse", "Forward"]:
                 dir_data = data[data["direction"] == direction]
                 x_vals, y_vals, customdata = [], [], []
-                hover_lines = _hover_point(dir_data, dir_data.index[:0])[1]
+                _, hover_lines, jv_line = _hover_point(dir_data, dir_data.index[:0])
                 for category in orderc:
                     cat_dir = dir_data[dir_data[var_x] == category]
                     ys = cat_dir[var_name_y].dropna()
@@ -259,6 +308,7 @@ class StatPlotsMixin:
                                 f"<b>%{{x}} — {direction}</b><br>"
                                 + "Value: %{y:.3f}<br>"
                                 + hover_lines
+                                + jv_line
                             ),
                         )
                     )
@@ -279,7 +329,9 @@ class StatPlotsMixin:
                         if trash_count == 0
                         else f"{category} ({data_count}/{data_count + trash_count})"
                     )
-                    customdata, hover_lines = _hover_point(category_rows, category_data.index)
+                    customdata, hover_lines, jv_line = _hover_point(
+                        category_rows, category_data.index
+                    )
 
                     fig.add_trace(
                         go.Box(
@@ -302,6 +354,7 @@ class StatPlotsMixin:
                                 + f"Median: {median:.3f}<br>"
                                 + f"Mean: {mean:.3f}<br>"
                                 + f"Count: {data_count}"
+                                + jv_line
                             ),
                         )
                     )
@@ -357,6 +410,69 @@ class StatPlotsMixin:
         )
 
         return fig, sample_name, wb
+
+    def create_filter_bar(self, summary, combined=True, colors=None):
+        """Horizontal bars of the share of samples checked that the filter conditions removed
+        measurements of (#286), from data_manager.filter_summary: per combination of
+        conditions (condition_groups) or per single condition (samples_per_condition).
+        Largest share on top."""
+        checked = summary["samples_checked"]
+        if combined:
+            bars = [(", ".join(c), len(s)) for c, s in summary["condition_groups"]]
+            what, name = "combination of filter conditions", "filters_combined"
+        else:
+            bars = list(summary["samples_per_condition"].items())
+            what, name = "filter condition", "filters_individual"
+        bars.sort(key=lambda bar: -bar[1])
+        labels = [label for label, _ in bars]
+        counts = [n for _, n in bars]
+        shares = [100 * n / checked if checked else 0.0 for n in counts]
+        color = (colors or ["rgba(93, 164, 214, 0.7)"])[0]
+
+        fig = go.Figure(
+            go.Bar(
+                x=shares,
+                y=labels,
+                orientation="h",
+                marker=dict(color=color, line=dict(width=0)),
+                text=[f"{p:.1f}% ({n})" for p, n in zip(shares, counts)],
+                textposition="outside",
+                cliponaxis=False,
+                customdata=counts,
+                hovertemplate=(
+                    "<b>%{y}</b><br>%{customdata} of "
+                    + str(checked)
+                    + " samples<br>%{x:.1f}% of total<extra></extra>"
+                ),
+            )
+        )
+        fig.update_layout(
+            title=(
+                f"Samples removed per {what}<br><sup>Share of the {checked} samples checked</sup>"
+            ),
+            xaxis=dict(
+                title="Samples (% of total)",
+                range=[0, max(shares, default=0) * 1.2 or 1],
+                gridcolor="rgba(0,0,0,0.08)",
+                zeroline=False,
+            ),
+            yaxis=dict(autorange="reversed", automargin=True, title=""),
+            bargap=0.35,
+            template="plotly_white",
+            height=max(320, 140 + 44 * len(bars)),
+            showlegend=False,
+            margin=dict(l=20, r=40, t=90, b=60),
+        )
+        if not bars:
+            fig.add_annotation(
+                text="The filter conditions removed no measurements",
+                showarrow=False,
+                xref="paper",
+                yref="paper",
+                x=0.5,
+                y=0.5,
+            )
+        return fig, f"bar_{name}.html"
 
     def create_histogram(self, df, var_y, colors=None):
         """Create a histogram with statistics"""
@@ -629,7 +745,7 @@ class StatPlotsMixin:
             for i, secondary_val in enumerate(secondary_values):
                 subset_rows = primary_data[primary_data[secondary_var] == secondary_val]
                 subset_data = subset_rows[var_name_y].dropna()
-                customdata, hover_lines = _hover_point(subset_rows, subset_data.index)
+                customdata, hover_lines, jv_line = _hover_point(subset_rows, subset_data.index)
 
                 if not subset_data.empty:
                     count = len(subset_data)
@@ -657,6 +773,7 @@ class StatPlotsMixin:
                                 + f"Median: {median:.3f}<br>"
                                 + f"Mean: {mean:.3f}<br>"
                                 + f"Count: {count}"
+                                + jv_line
                             ),
                         )
                     )
@@ -731,7 +848,7 @@ class StatPlotsMixin:
             facet_col="condition",
             facet_col_wrap=3,
             points="outliers",
-            hover_data=_hover_columns(data),
+            hover_data=_px_hover_columns(data),
             template="plotly_white",
             color_discrete_map={
                 "Reverse": "rgba(255, 182, 193, 0.8)",
@@ -744,6 +861,7 @@ class StatPlotsMixin:
             title=f"{var_y} by Direction and Status per Condition<br><sup>Light measurements only, {len(data)} records</sup>",  # noqa: E501
         )
 
+        _unlabel_jv_summary(fig)
         fig.update_traces(quartilemethod="linear", jitter=0.4, marker=dict(size=4, opacity=0.6))
 
         n_conditions = data["condition"].nunique()
@@ -1026,7 +1144,7 @@ class StatPlotsMixin:
             id_vars = [var_x]
         # Carried through the melt so a point's hover names its sample, cell, scan direction,
         # status and variable.
-        hover_vars = _hover_columns(data)
+        hover_vars = _px_hover_columns(data)
         id_vars += [c for c in hover_vars if c not in id_vars]
 
         # Melt to long format so px.box can use facet_col
@@ -1089,6 +1207,7 @@ class StatPlotsMixin:
             }
 
         fig = px.box(melt_df, **px_kwargs)
+        _unlabel_jv_summary(fig)
 
         # px.box never sets fillcolor explicitly -- the per-category/direction color
         # from color_discrete_sequence/color_discrete_map lives entirely in

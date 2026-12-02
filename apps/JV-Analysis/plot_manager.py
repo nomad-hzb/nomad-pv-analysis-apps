@@ -10,6 +10,7 @@ __created__ = "August 2025"
 
 import logging
 
+from data_manager import filter_summary
 from jv_curve_plots import JVCurvePlotsMixin
 from jv_stat_plots import (  # noqa: F401 (kept importable from here)
     StatPlotsMixin,
@@ -34,6 +35,10 @@ def _tag_omitted(figures, names):
         title = figure.layout.title.text or ""
         figure.update_layout(title_text=f"{title} (omitted data)".strip())
     return figures, [f"{name} (omitted)" for name in names]
+
+
+# Plot codes of the "Bar" plot type, by Option 1 (#286).
+FILTER_BAR_CODES = {"Filters combined": "FBAR_COMBINED", "Filters individual": "FBAR_SINGLE"}
 
 
 def plotting_string_action(
@@ -121,7 +126,16 @@ def plotting_string_action(
         )
 
         try:
-            if pl in ("BCORR", "BCORR_ALL"):
+            if pl in FILTER_BAR_CODES.values():
+                summary = filter_summary(len(complete_jv), filtered_jv, omitted_jv, None)
+                combined = pl == FILTER_BAR_CODES["Filters combined"]
+                fig, fig_name = plot_manager.create_filter_bar(
+                    summary, combined=combined, colors=color_scheme
+                )
+                fig_list.append(fig)
+                fig_names.append(fig_name)
+                continue
+            elif pl in ("BCORR", "BCORR_ALL"):
                 use_all = pl == "BCORR_ALL"
                 corr_data = complete_jv if use_all else filtered_jv
                 fig, fig_name = plot_manager.create_correlation_plot(
@@ -478,6 +492,10 @@ def plot_list_from_voila(plot_list):
             code += box_dict.get(option2, "")
             if direction_split_row:
                 code += "D"
+        elif plot_type == "Bar":
+            if option1 in FILTER_BAR_CODES:
+                new_list.append(FILTER_BAR_CODES[option1])
+            continue
         elif plot_type == "Correlation Matrix":
             suffix = "_ALL" if option2 == "All data" else ""
             if option1 == "Heatmap":

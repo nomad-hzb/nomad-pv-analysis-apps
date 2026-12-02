@@ -49,6 +49,13 @@ The tabs are used from left to right.
      cells by their full name (C1 and C2 are different cells).
    - *Apply Filter* applies the rows, the direction and the selection. *Skip (no filters)*
      keeps every measurement; removing all rows and clicking *Apply Filter* does the same.
+     *Filtering Results* then gives the record counts and lists the samples the conditions
+     removed measurements of. Each sample is listed once, under all the conditions its cells
+     failed (groups with the most conditions first), with the number of samples in the group
+     and their share of the samples checked (the selected ones). A cell marked *(rev)* or
+     *(fwd)* lost only that scan direction; an unmarked cell lost all its scans. Below a line,
+     each condition on its own gives the number and share of samples it removed measurements
+     of. Measurements removed by the *Direction* choice are not listed there.
      The rows you filtered out are kept as "omitted data" for the omitted plots below.
 5. **Select Plots.** Each row is one plot: *Plot Type*, then *Option 1* and *Option 2*. *Add
    Plot Type* / *Remove Plot Type* change the rows, *Load Preset* fills them from a preset
@@ -61,7 +68,8 @@ The tabs are used from left to right.
      draw one plot per condition (for example one per variable with L1/L2/L3 inside).
      Dark measurements (status D...) are left out of the *Status and Variable* and *Cell and
      Variable* plots. In every boxplot, hovering over a point shows its sample, cell, scan
-     direction, status and variable.
+     direction, status and variable, and at the bottom its Voc, Jsc, FF and PCE
+     in one line (Jsc as a positive value, as the plots show it).
    - **Boxplot (omitted)**: the same, built from the rows your filters removed. Titles say
      "(omitted data)".
    - **Histogram**: the distribution of one parameter.
@@ -71,6 +79,10 @@ The tabs are used from left to right.
      parameters.
    - **Correlation Matrix**: a heatmap or scatter matrix of the parameters, of the filtered data
      or all data.
+   - **Bar**: horizontal bars of the share of the samples checked that the filter conditions
+     removed measurements of, largest on top, the same numbers as *Filtering Results*.
+     *Filters combined* draws one bar per combination of conditions, *Filters individual* one
+     bar per condition. Each bar is labeled with the share and the number of samples.
    - *Sort order* orders the categories alphabetically, by mean or by median, or by a *Custom*
      list (comma-separated; parentheses group aliases and the first one is shown; categories not
      listed are left out of the plot).
@@ -80,7 +92,10 @@ The tabs are used from left to right.
    - *Plots*: a zip with every plot as HTML, and as PNG where the image export works.
    - *JV Data (CSV)* and *JV Curves (CSV)*: all data or only the filtered data.
    - *Excel summary*: a workbook (`collected_data.xlsx`) with the full data in the sheet
-     *All_data* and further analysis sheets.
+     *All_data*, after *Apply Filter* the sheet *Filter_summary* (the *Filtering Results*:
+     record counts, samples and share per combination of conditions, the samples of each
+     combination with their cells, and samples and share per condition), and further analysis
+     sheets.
    - *Everything together*: one zip with the plots and the workbook.
 
    Each download starts by itself. If one does not, check whether the browser blocks downloads
