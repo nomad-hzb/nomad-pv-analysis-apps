@@ -140,7 +140,7 @@ class NMRPlotManager:
         intensity: list[float],
         label: str,
         color: str = "#1f77b4",
-        height_threshold: float = 0.1,
+        min_prominence: float = 0.1,
         range_start: float | None = None,
         range_end: float | None = None,
     ) -> tuple[go.Figure, pd.DataFrame]:
@@ -152,10 +152,12 @@ class NMRPlotManager:
         x = np.array(chemical_shift)
         y = np.array(intensity)
 
-        # Normalize for peak detection
+        # Peaks on the spectrum scaled 0 to 1, by prominence: the height of a peak above its own
+        # base, so a raised or sloping baseline neither hides small peaks nor lets noise through
+        # (an absolute height did both). The tallest peak still sets the 0-1 scale.
         y_norm = (y - y.min()) / (y.max() - y.min()) if y.max() != y.min() else y
 
-        peaks, _ = find_peaks(y_norm, height=height_threshold)
+        peaks, _ = find_peaks(y_norm, prominence=min_prominence)
 
         fig = go.Figure()
 
@@ -228,8 +230,9 @@ class NMRPlotManager:
             peak_df = pd.DataFrame(
                 {
                     "Peak #": range(1, len(peaks) + 1),
-                    "Chemical Shift (ppm)": [f"{v:.2f}" for v in x[peaks]],
-                    "Intensity": [f"{v:.2f}" for v in y[peaks]],
+                    # numbers, not text: the GUI formats them for display
+                    "Chemical Shift (ppm)": x[peaks].astype(float),
+                    "Intensity": y[peaks].astype(float),
                 }
             )
         else:
