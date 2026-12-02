@@ -431,3 +431,30 @@ def test_upload_fallback_reads_every_page(monkeypatch):
 
     assert "U149" in seen_uploads  # an upload from the second page of batch entries
     assert sorted(res) == [f"S{i}" for i in range(5)]  # TRPL entries from all three pages
+
+
+def test_run_analysis_shows_a_notice_and_locks_the_button_while_it_runs(monkeypatch):
+    """A long trace takes seconds: the user sees a notice and cannot start a second run."""
+    import gui_components as gui
+
+    manager = trpl.TRPLDataManager("http://x", "t")
+    manager.load_offline(FIXTURE_PATH)
+    panel = gui.AnalysisPanel(manager, gui.ParameterPanel(manager.data))
+    seen = []
+
+    def slow(data, global_params, row_params):
+        seen.append(panel._button.disabled)
+        raise RuntimeError("stop here")
+
+    monkeypatch.setattr(gui, "analyse_traces", slow)
+    panel._run(None)
+    assert seen == [True]
+    assert panel._button.disabled is False  # unlocked again, also after a failure
+
+
+def test_a_three_exponential_fit_starts_from_distinct_rates():
+    """Identical starting terms made a 3-term fit of a real trace take 17 s; distinct ones
+    converge and still recover a single 100 ns decay."""
+    time, counts = _single_exponential(tau_pl=100e-9, n=4000)
+    _t, tau_diff, _density = trpl.differential_lifetime(time, counts, 1.0, 1e17, 3)
+    assert np.nanmedian(tau_diff[100:1000]) == pytest.approx(200e-9, rel=0.05)

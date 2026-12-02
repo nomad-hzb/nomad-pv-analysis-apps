@@ -373,7 +373,15 @@ def differential_lifetime(
 
     # Work in milliseconds so the rate constants are of order 1, as in the original notebook.
     x = 1e3 * t
-    p0 = [1.0, 1e4] * num_exponentials
+    # Start the terms a decade apart around 1e4 / ms (100 ns), amplitudes scaled to the data.
+    # Identical starts are a symmetric point the fit struggles to leave: a 3-term fit of a
+    # real 32768-bin trace took 17 s from there and 0.5 s from these.
+    amplitude = float(np.max(smooth[mask])) / num_exponentials
+    p0 = [
+        value
+        for k in range(num_exponentials)
+        for value in (amplitude, 1e4 * 10.0 ** (k - (num_exponentials - 1) / 2))
+    ]
     lower = (1e-12,) * (2 * num_exponentials)
     upper = (np.inf,) * (2 * num_exponentials)
     params, _ = scipy.optimize.curve_fit(
