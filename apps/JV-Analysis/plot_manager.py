@@ -51,7 +51,6 @@ def plotting_string_action(
     sort_order="Alphanumeric ↑",
     custom_order="",
     direction_split=False,
-    flip_current=False,
 ):  # noqa: E501
     """
     Main plotting function that processes plot codes and creates figures.
@@ -194,7 +193,6 @@ def plotting_string_action(
                     filtered_curves,
                     colors=color_scheme,
                     show_summary=False,
-                    flip_current=flip_current,
                 )
             elif "Cxw" in pl:
                 # Create curves that match filtered JV data
@@ -206,7 +204,6 @@ def plotting_string_action(
                     working_curves,
                     colors=color_scheme,
                     plot_type="working",
-                    flip_current=flip_current,
                 )
                 if isinstance(figs, list) and isinstance(fig_names_new, list):
                     fig_list.extend(figs)
@@ -225,7 +222,6 @@ def plotting_string_action(
                     working_curves,
                     colors=color_scheme,
                     plot_type="working",
-                    flip_current=flip_current,
                 )
                 if isinstance(figs, list) and isinstance(fig_names_new, list):
                     fig_list.extend(figs)
@@ -297,7 +293,6 @@ def plotting_string_action(
                     filtered_curves,
                     colors=color_scheme,
                     show_summary=show_summary,
-                    flip_current=flip_current,
                 )
             elif pl.startswith("CwBS"):
                 show_summary = not pl.endswith("H")
@@ -306,7 +301,6 @@ def plotting_string_action(
                     filtered_curves,
                     colors=color_scheme,
                     show_summary=show_summary,
-                    flip_current=flip_current,
                 )
                 fig_list.extend(figs)
                 fig_names.extend(fig_names_new)
@@ -318,7 +312,6 @@ def plotting_string_action(
                     filtered_curves,
                     colors=color_scheme,
                     show_summary=show_summary,
-                    flip_current=flip_current,
                 )
             elif pl.startswith("CwVS"):
                 show_summary = not pl.endswith("H")
@@ -327,7 +320,6 @@ def plotting_string_action(
                     filtered_curves,
                     colors=color_scheme,
                     show_summary=show_summary,
-                    flip_current=flip_current,
                 )
                 fig_list.extend(figs)
                 fig_names.extend(fig_names_new)
@@ -337,14 +329,12 @@ def plotting_string_action(
                     filtered_jv,
                     filtered_curves,
                     colors=color_scheme,
-                    flip_current=flip_current,
                 )
             elif "Cy" in pl:
                 fig, fig_name = plot_manager.create_jv_all_cells_plot(
                     complete_jv,
                     filtered_curves,
                     colors=color_scheme,
-                    flip_current=flip_current,
                 )
             elif "Cz" in pl:
                 working_curves = plot_manager._create_matching_curves_data(
@@ -354,7 +344,6 @@ def plotting_string_action(
                     filtered_jv,
                     working_curves,
                     colors=color_scheme,
-                    flip_current=flip_current,
                 )
             elif "Co" in pl:
                 if not omitted_jv.empty:
@@ -386,14 +375,12 @@ def plotting_string_action(
                     omitted_jv,
                     rejected_curves,
                     colors=color_scheme,
-                    flip_current=flip_current,
                 )
             elif "Cx" in pl:
                 figs, fig_names_new = plot_manager.create_jv_separated_by_cell_plot(
                     complete_jv,
                     complete_curves,
                     colors=color_scheme,
-                    flip_current=flip_current,
                 )
                 if isinstance(figs, list) and isinstance(fig_names_new, list):
                     fig_list.extend(figs)
@@ -408,7 +395,6 @@ def plotting_string_action(
                     complete_curves,
                     colors=color_scheme,
                     plot_type="all",
-                    flip_current=flip_current,
                 )
                 if isinstance(figs, list) and isinstance(fig_names_new, list):
                     fig_list.extend(figs)

@@ -10,6 +10,7 @@ import pandas as pd
 import plotly.express as px
 import plotly.graph_objects as go
 from plotly.subplots import make_subplots
+from utils import dark_mask
 
 try:
     from utils import save_combined_excel_data
@@ -48,15 +49,13 @@ def _hover_columns(frame):
 
 def _jv_summary(frame):
     """Per row of frame, one line with its Voc, Jsc, FF and PCE, e.g. "Voc: 1.123 V,
-    Jsc: 23.45 mA/cm², FF: 79.1%, PCE: 21.34%". Jsc as a magnitude, as the boxplots draw
-    it; a missing value reads n/a. None if frame has none of the four columns."""
+    Jsc: -23.45 mA/cm², FF: 79.1%, PCE: 21.34%". Jsc negative, as everywhere in the app; a
+    missing value reads n/a. None if frame has none of the four columns."""
     parts = []
     for column, label, spec in JV_SUMMARY_FIELDS:
         if column not in frame.columns:
             continue
         values = pd.to_numeric(frame[column], errors="coerce")
-        if column.startswith("Jsc"):
-            values = values.abs()
         parts.append([f"{label}: " + ("n/a" if pd.isna(v) else spec.format(v)) for v in values])
     if not parts:
         return None
@@ -177,12 +176,13 @@ class StatPlotsMixin:
         unique_samples = data["sample"].nunique()  # noqa: F841
         unique_cells = data.groupby("sample")["cell"].nunique().sum()  # noqa: F841
 
+        # copy first: converting the caller's frame turned numeric sample names into ints for
+        # every later plot and broke matching against the (string) curve samples
+        data = data.copy()
         try:
             data["sample"] = data["sample"].astype(int)
         except ValueError:
             pass
-
-        data = data.copy()  # Don't modify original data
 
         # Handle MultiIndex if present
         if isinstance(data.columns, pd.MultiIndex):
@@ -192,8 +192,6 @@ class StatPlotsMixin:
             ]
         if isinstance(data.index, pd.MultiIndex):
             data = data.reset_index()
-
-        data["Jsc(mA/cm2)"] = data["Jsc(mA/cm2)"].abs()
 
         # Apply custom order: filter data to only listed categories and relabel aliases
         custom_groups = None
@@ -641,8 +639,7 @@ class StatPlotsMixin:
         names_dict = self.PARAM_COLUMNS
         var_name_y = names_dict[var_y]
 
-        # Filter out dark measurements (D1, D2, etc.) for these combination plots
-        data = data[~data["status"].str.startswith("D")].copy()
+        data = data[~dark_mask(data)].copy()
         logger.debug("   Filtered out dark measurements, %s records remaining", len(data))
 
         # Define what we separate plots by and what we group within plots
@@ -810,7 +807,7 @@ class StatPlotsMixin:
         names_dict = self.PARAM_COLUMNS
         var_name_y = names_dict[var_y]
 
-        data = data[~data["status"].str.startswith("D")].copy()
+        data = data[~dark_mask(data)].copy()
         logger.debug("   Filtered out dark measurements, %s records remaining", len(data))
 
         required_cols = ["condition", "status", "direction"]
@@ -902,7 +899,6 @@ class StatPlotsMixin:
         available_labels = [display_labels[actual_cols.index(c)] for c in available]
 
         subset = data[available].copy()
-        subset["Jsc(mA/cm2)"] = subset["Jsc(mA/cm2)"].abs()
 
         corr = subset.corr()
         corr_rounded = corr.round(2)
@@ -961,7 +957,6 @@ class StatPlotsMixin:
 
         subset = data[available].copy()
         subset.columns = available_labels
-        subset["Jsc"] = subset["Jsc"].abs()
 
         corr = subset.corr()
 
@@ -1102,7 +1097,6 @@ class StatPlotsMixin:
             return None, ""
 
         data = data.copy()
-        data["Jsc(mA/cm2)"] = data["Jsc(mA/cm2)"].abs()
 
         if var_x is None:
             var_x = "batch_for_plotting" if "batch_for_plotting" in data.columns else "sample"

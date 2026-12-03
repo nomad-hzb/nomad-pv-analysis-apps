@@ -5,12 +5,29 @@ JV curve plots (all cells, working, rejected, best device, separated by cell or 
 
 import logging
 
+import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
 from data_manager import CURVE_KEY_COLUMNS, rows_matching
 from plotly.subplots import make_subplots
 
 logger = logging.getLogger(__name__)
+
+
+def curve_values(curve_row):
+    """The measured points of one curve row: only the integer-labelled data columns, in
+    order, without the empty padding. Reading every column after the 8th (as the plots did)
+    also took sample_id/status, which became a fake first point when they parsed as numbers."""
+    values = []
+    for col in curve_row.index:
+        if isinstance(col, (int, np.integer)) or (isinstance(col, str) and col.isdigit()):
+            try:
+                val = float(curve_row[col])
+            except (ValueError, TypeError):
+                continue
+            if not pd.isna(val):
+                values.append(val)
+    return values
 
 
 class JVCurvePlotsMixin:
@@ -39,9 +56,7 @@ class JVCurvePlotsMixin:
         )
         return matching_curves
 
-    def create_jv_best_device_plot(
-        self, jvc_data, curves_data, colors=None, show_summary=True, flip_current=False
-    ):  # noqa: E501
+    def create_jv_best_device_plot(self, jvc_data, curves_data, colors=None, show_summary=True):  # noqa: E501
         """Plot JV curves for the best device (highest PCE) with all available measurements"""
 
         voltage_rows = curves_data[curves_data["variable"] == "Voltage (V)"]
@@ -129,14 +144,7 @@ class JVCurvePlotsMixin:
             variable_type = curve_row["variable"]
 
             # Extract the actual data values
-            data_values = []
-            for col in curve_row.index[8:]:
-                try:
-                    val = float(curve_row[col])
-                    if not pd.isna(val):
-                        data_values.append(val)
-                except (ValueError, TypeError):
-                    continue
+            data_values = curve_values(curve_row)
 
             # Group by direction
             key = f"{direction}"
@@ -158,7 +166,7 @@ class JVCurvePlotsMixin:
 
         # Collect all voltage and current measurements with their metadata
         for key in voltage_measurements.keys():
-            direction = key.split("_", 1)
+            direction = key
             for i, voltage_array in enumerate(voltage_measurements[key]):
                 voltage_list.append(
                     {
@@ -169,7 +177,7 @@ class JVCurvePlotsMixin:
                 )
 
         for key in current_measurements.keys():
-            direction = key.split("_", 1)
+            direction = key
             for i, current_array in enumerate(current_measurements[key]):
                 current_list.append(
                     {
@@ -222,25 +230,23 @@ class JVCurvePlotsMixin:
             for pair in pairs:
                 voltage_values = pair["voltage"]
                 current_values = pair["current"]
-                if flip_current:
-                    current_values = [-v for v in current_values]
                 direction = pair["direction"]
 
                 if len(voltage_values) > 0 and len(current_values) > 0:
                     plotted_voltages.extend(voltage_values)
                     plotted_currents.extend(current_values)
+                    # the same convention as the other curve plots: Reverse solid with dots in
+                    # the main colour, Forward dashed with crosses, 50 % lighter
                     if direction == "Reverse":
-                        # Forward gets 50% lighter color with solid line and crosses
+                        line_color = base_color
+                        line_style = "solid"
+                        marker_symbol = "circle"
+                    else:
                         light_r = min(255, int(r + (255 - r) * 0.5))
                         light_g = min(255, int(g + (255 - g) * 0.5))
                         light_b = min(255, int(b + (255 - b) * 0.5))
                         line_color = f"rgba({light_r}, {light_g}, {light_b}, {alpha})"
                         line_style = "dash"
-                        marker_symbol = "circle"
-                    else:
-                        # Reverse gets the main color with dashed line and dots
-                        line_color = base_color
-                        line_style = "solid"
                         marker_symbol = "x"
 
                     # Create trace name
@@ -282,7 +288,7 @@ class JVCurvePlotsMixin:
             if row is None or "V_mpp(V)" not in row.index or "J_mpp(mA/cm2)" not in row.index:
                 continue
             v_mpp = row["V_mpp(V)"]
-            j_mpp = -row["J_mpp(mA/cm2)"] if flip_current else row["J_mpp(mA/cm2)"]
+            j_mpp = row["J_mpp(mA/cm2)"]
             fig.add_trace(
                 go.Scatter(
                     x=[v_mpp],
@@ -299,8 +305,8 @@ class JVCurvePlotsMixin:
             # Anchor the text block by its top/bottom edge (instead of centering it on
             # annot_y) and start it a couple of units clear of the y=0 line, so it never
             # sits on top of the zero-reference line drawn above.
-            annot_y = 2 if flip_current else -2
-            annot_yanchor = "bottom" if flip_current else "top"
+            annot_y = -2
+            annot_yanchor = "top"
             if best_rev_row is not None:
                 char_rev = _characteristics(best_rev_row)
                 text_rev = f"""Rev:
@@ -337,7 +343,7 @@ class JVCurvePlotsMixin:
         # visually comparable); once data falls outside, fall back to the data's own
         # extent plus a 7% edge gap instead of clipping it.
         default_x_range = (-0.2, 1.2)
-        default_y_range = (-5, 25) if flip_current else (-25, 5)
+        default_y_range = (-25, 5)
         edge_gap = 0.07
 
         def _resolve_range(values, default_range):
@@ -385,7 +391,7 @@ class JVCurvePlotsMixin:
         sample_name = f"JV_best_device_{best_sample} (Cell {best_cell}).html"
         return fig, sample_name
 
-    def create_jv_all_cells_plot(self, jvc_data, curves_data, colors=None, flip_current=False):
+    def create_jv_all_cells_plot(self, jvc_data, curves_data, colors=None):
         """Plot JV curves for all cells in the complete dataset"""
 
         jv_devices = set(zip(jvc_data["sample"], jvc_data["cell"], strict=False))
@@ -449,9 +455,6 @@ class JVCurvePlotsMixin:
 
         plot_count = 0
         for _idx, device_row in unique_devices.iterrows():
-            # if plot_count >= 20:  # Limit to prevent overcrowding
-            #    break
-
             sample = device_row["sample"]
             cell = device_row["cell"]
 
@@ -472,16 +475,11 @@ class JVCurvePlotsMixin:
                 variable_type = curve_row["variable"]
 
                 # Extract data values
-                data_values = []
-                for col in curve_row.index[8:]:
-                    try:
-                        val = float(curve_row[col])
-                        if not pd.isna(val):
-                            data_values.append(val)
-                    except (ValueError, TypeError):
-                        continue
+                data_values = curve_values(curve_row)
 
-                key = f"{direction}"
+                # one curve per scan direction AND measurement (status): repeated
+                # measurements of a device used to overwrite each other
+                key = (direction, curve_row.get("status", ""))
 
                 if variable_type == "Voltage (V)":
                     voltage_data[key] = data_values
@@ -493,9 +491,7 @@ class JVCurvePlotsMixin:
                 if key in current_data:
                     voltage_values = voltage_data[key]
                     current_values = current_data[key]
-                    if flip_current:
-                        current_values = [-v for v in current_values]
-                    direction = key.split("_", 1)
+                    direction, status = key
 
                     if len(voltage_values) > 0 and len(current_values) > 0:
                         color_index = plot_count % len(colors)
@@ -504,7 +500,7 @@ class JVCurvePlotsMixin:
                         line_style = "solid" if direction == "Reverse" else "dash"
                         marker_symbol = "circle" if direction == "Reverse" else "x"
 
-                        trace_name = f"{sample}_{cell} {direction}"
+                        trace_name = f"{sample}_{cell} {direction} {status}".rstrip()
 
                         fig.add_trace(
                             go.Scatter(
@@ -520,9 +516,9 @@ class JVCurvePlotsMixin:
 
             plot_count += 1
 
-        _y_range_all = [-5, 30] if flip_current else [-30, 5]
+        _y_range_all = [-30, 5]
         fig.update_layout(
-            title=f"JV Curves - All Cells ({len(unique_devices)} devices, showing first {min(20, len(unique_devices))})",  # noqa: E501
+            title=f"JV Curves - All Cells ({len(unique_devices)} devices)",
             xaxis_title="Voltage [V]",
             yaxis_title="Current Density [mA/cm²]",
             xaxis=dict(range=[-0.2, 2.0]),
@@ -544,7 +540,7 @@ class JVCurvePlotsMixin:
         sample_name = "JV_all_cells.html"
         return fig, sample_name
 
-    def create_jv_working_cells_plot(self, jvc_data, curves_data, colors=None, flip_current=False):
+    def create_jv_working_cells_plot(self, jvc_data, curves_data, colors=None):
         """Plot JV curves for working cells only (cells that passed filters)"""
 
         if not jvc_data.empty:
@@ -621,16 +617,11 @@ class JVCurvePlotsMixin:
                 variable_type = curve_row["variable"]
 
                 # Extract data values
-                data_values = []
-                for col in curve_row.index[8:]:
-                    try:
-                        val = float(curve_row[col])
-                        if not pd.isna(val):
-                            data_values.append(val)
-                    except (ValueError, TypeError):
-                        continue
+                data_values = curve_values(curve_row)
 
-                key = f"{direction}"
+                # one curve per scan direction AND measurement (status): repeated
+                # measurements of a device used to overwrite each other
+                key = (direction, curve_row.get("status", ""))
 
                 if variable_type == "Voltage (V)":
                     voltage_data[key] = data_values
@@ -642,9 +633,7 @@ class JVCurvePlotsMixin:
                 if key in current_data:
                     voltage_values = voltage_data[key]
                     current_values = current_data[key]
-                    if flip_current:
-                        current_values = [-v for v in current_values]
-                    direction = key.split("_", 1)
+                    direction, status = key
 
                     if len(voltage_values) > 0 and len(current_values) > 0:
                         color_index = plot_count % len(colors)
@@ -653,7 +642,7 @@ class JVCurvePlotsMixin:
                         line_style = "solid" if direction == "Reverse" else "dash"
                         marker_symbol = "circle" if direction == "Reverse" else "x"
 
-                        trace_name = f"{sample}_{cell} {direction}"
+                        trace_name = f"{sample}_{cell} {direction} {status}".rstrip()
 
                         fig.add_trace(
                             go.Scatter(
@@ -669,7 +658,7 @@ class JVCurvePlotsMixin:
 
             plot_count += 1
 
-        _y_range_wk = [-5, 30] if flip_current else [-30, 5]
+        _y_range_wk = [-30, 5]
         fig.update_layout(
             title=f"JV Curves - Working Cells Only ({len(unique_devices)} devices passed filters)",
             xaxis_title="Voltage [V]",
@@ -692,9 +681,7 @@ class JVCurvePlotsMixin:
 
         return fig, "JV_working_cells.html"
 
-    def create_jv_non_working_cells_plot(
-        self, jvc_data, curves_data, colors=None, flip_current=False
-    ):
+    def create_jv_non_working_cells_plot(self, jvc_data, curves_data, colors=None):
         """Plot JV curves for rejected cells only (cells that were filtered out)"""
 
         if jvc_data.empty:
@@ -760,16 +747,11 @@ class JVCurvePlotsMixin:
                 variable_type = curve_row["variable"]
 
                 # Extract data values
-                data_values = []
-                for col in curve_row.index[8:]:
-                    try:
-                        val = float(curve_row[col])
-                        if not pd.isna(val):
-                            data_values.append(val)
-                    except (ValueError, TypeError):
-                        continue
+                data_values = curve_values(curve_row)
 
-                key = f"{direction}"
+                # one curve per scan direction AND measurement (status): repeated
+                # measurements of a device used to overwrite each other
+                key = (direction, curve_row.get("status", ""))
 
                 if variable_type == "Voltage (V)":
                     voltage_data[key] = data_values
@@ -781,9 +763,7 @@ class JVCurvePlotsMixin:
                 if key in current_data:
                     voltage_values = voltage_data[key]
                     current_values = current_data[key]
-                    if flip_current:
-                        current_values = [-v for v in current_values]
-                    direction = key.split("_", 1)
+                    direction, status = key
 
                     if len(voltage_values) > 0 and len(current_values) > 0:
                         color_index = plot_count % len(colors)
@@ -792,7 +772,7 @@ class JVCurvePlotsMixin:
                         line_style = "solid" if direction == "Reverse" else "dash"
                         marker_symbol = "circle" if direction == "Reverse" else "x"
 
-                        trace_name = f"{sample}_{cell} {direction}"
+                        trace_name = f"{sample}_{cell} {direction} {status}".rstrip()
 
                         fig.add_trace(
                             go.Scatter(
@@ -808,7 +788,7 @@ class JVCurvePlotsMixin:
 
             plot_count += 1
 
-        _y_range_rej = [-5, 30] if flip_current else [-30, 5]
+        _y_range_rej = [-30, 5]
         fig.update_layout(
             title=f"JV Curves - Rejected Cells ({len(unique_devices)} devices filtered out)",
             xaxis_title="Voltage [V]",
@@ -831,9 +811,7 @@ class JVCurvePlotsMixin:
 
         return fig, "JV_rejected_cells.html"
 
-    def create_jv_separated_by_cell_plot(
-        self, jvc_data, curves_data, colors=None, plot_type="all", flip_current=False
-    ):  # noqa: E501
+    def create_jv_separated_by_cell_plot(self, jvc_data, curves_data, colors=None, plot_type="all"):  # noqa: E501
         """Create separate figures for each sample, with 6 subplots (one per cell) in each figure"""
         if plot_type == "working":
             logger.debug("Creating JV curves separated by cell (working cells only)")
@@ -892,14 +870,7 @@ class JVCurvePlotsMixin:
                     status = curve_row.get("status", "N/A")
 
                     # Extract data values
-                    data_values = []
-                    for col_idx in curve_row.index[8:]:  # Skip metadata columns
-                        try:
-                            val = float(curve_row[col_idx])
-                            if not pd.isna(val):
-                                data_values.append(val)
-                        except (ValueError, TypeError):
-                            continue
+                    data_values = curve_values(curve_row)
 
                     # Store with full metadata to distinguish measurements
                     measurement_info = {
@@ -955,8 +926,6 @@ class JVCurvePlotsMixin:
                         # Create trace name with status info
                         trace_name = f"{pair['direction']} {pair['status']}"
                         c_vals = pair["current"]
-                        if flip_current:
-                            c_vals = [-v for v in c_vals]
 
                         fig.add_trace(
                             go.Scatter(
@@ -996,7 +965,7 @@ class JVCurvePlotsMixin:
                 figure_name = f"JV_by_cell_all_{sample}.html"
 
             # Update axes for all subplots
-            _y_range_cell = [-5, 30] if flip_current else [-30, 5]
+            _y_range_cell = [-30, 5]
             for i in range(1, min(len(unique_cells), 6) + 1):
                 subplot_row = ((i - 1) // cols) + 1
                 subplot_col = ((i - 1) % cols) + 1
@@ -1017,7 +986,7 @@ class JVCurvePlotsMixin:
         return figures, figure_names
 
     def create_jv_separated_by_substrate_plot(
-        self, jvc_data, curves_data, colors=None, plot_type="all", flip_current=False
+        self, jvc_data, curves_data, colors=None, plot_type="all"
     ):
         """Create separate plots for each sample, showing all cells together with multiple measurements"""  # noqa: E501
         if plot_type == "working":
@@ -1088,14 +1057,7 @@ class JVCurvePlotsMixin:
                     status = curve_row.get("status", "N/A")
 
                     # Extract data values
-                    data_values = []
-                    for col_idx in curve_row.index[8:]:  # Skip metadata columns
-                        try:
-                            val = float(curve_row[col_idx])
-                            if not pd.isna(val):
-                                data_values.append(val)
-                        except (ValueError, TypeError):
-                            continue
+                    data_values = curve_values(curve_row)
 
                     # Store with full metadata to distinguish measurements
                     measurement_info = {
@@ -1151,8 +1113,6 @@ class JVCurvePlotsMixin:
                         # Create trace name with cell and status info
                         trace_name = f"Cell {pair['cell']} {pair['direction']} {pair['status']}"
                         c_vals = pair["current"]
-                        if flip_current:
-                            c_vals = [-v for v in c_vals]
 
                         fig.add_trace(
                             go.Scatter(
@@ -1169,7 +1129,7 @@ class JVCurvePlotsMixin:
                 color_idx += 1
 
             # Update layout with appropriate title
-            _y_range_sub = [-5, 30] if flip_current else [-30, 5]
+            _y_range_sub = [-30, 5]
             if plot_type == "working":
                 fig.update_layout(
                     title=f"JV Curves - Sample: {sample} (Working Cells Only)",
@@ -1219,9 +1179,7 @@ class JVCurvePlotsMixin:
         logger.debug("  Created %s figures (one per sample)", len(figures))
         return figures, figure_names
 
-    def _plot_best_device_curves(
-        self, fig, best_device_jv, best_curves, base_color, label, flip_current=False
-    ):  # noqa: E501
+    def _plot_best_device_curves(self, fig, best_device_jv, best_curves, base_color, label):  # noqa: E501
         """Add traces for one best-device to an existing figure."""
         r, g, b, alpha = self._extract_rgb_from_color(base_color)
 
@@ -1229,14 +1187,7 @@ class JVCurvePlotsMixin:
         for _, curve_row in best_curves.iterrows():
             direction = curve_row["direction"]
             var_type = curve_row["variable"]
-            vals = []
-            for col in curve_row.index[8:]:
-                try:
-                    v = float(curve_row[col])
-                    if not pd.isna(v):
-                        vals.append(v)
-                except (ValueError, TypeError):
-                    continue
+            vals = curve_values(curve_row)
             if var_type == "Voltage (V)":
                 voltage_meas.setdefault(direction, []).append(vals)
             elif var_type == "Current Density(mA/cm2)":
@@ -1245,8 +1196,6 @@ class JVCurvePlotsMixin:
         for direction, v_list in voltage_meas.items():
             c_list = current_meas.get(direction, [])
             for v_vals, c_vals in zip(v_list, c_list, strict=False):
-                if flip_current:
-                    c_vals = [-v for v in c_vals]
                 if not v_vals or not c_vals:
                     continue
                 if direction == "Reverse":
@@ -1270,7 +1219,7 @@ class JVCurvePlotsMixin:
                     )
                 )
 
-    def _add_jv_summary_annotation(self, fig, best_jv_df, x_rev=0.24, flip_current=False):
+    def _add_jv_summary_annotation(self, fig, best_jv_df, x_rev=0.24):
         """Add Voc/Jsc/FF/PCE annotations for one best device (Rev and For, data coordinates)."""
         df_rev = best_jv_df[best_jv_df["direction"] == "Reverse"]
         df_for = best_jv_df[best_jv_df["direction"] == "Forward"]
@@ -1285,7 +1234,7 @@ class JVCurvePlotsMixin:
             df_for[c].iloc[0] if (not df_for.empty and c in df_for.columns) else 0
             for c in char_vals
         ]  # noqa: E501
-        annot_y = 5 if flip_current else -5
+        annot_y = -5
         text_rev = (
             f"Rev:<br>Voc: {char_rev[0]:>5.2f}"
             f"<br>Jsc:  {char_rev[1]:>5.1f}"
@@ -1318,7 +1267,7 @@ class JVCurvePlotsMixin:
         )
 
     def create_jv_best_by_batch_together(
-        self, jvc_data, curves_data, colors=None, show_summary=True, flip_current=False
+        self, jvc_data, curves_data, colors=None, show_summary=True
     ):  # noqa: E501
         """One figure showing the best device (highest PCE) for each batch."""
         if colors is None:
@@ -1364,11 +1313,9 @@ class JVCurvePlotsMixin:
 
             base_color = colors[batch_idx % len(colors)]
             label = f"{batch}: {best_sample}[{best_cell}]"
-            self._plot_best_device_curves(
-                fig, batch_jv, best_curves, base_color, label, flip_current
-            )
+            self._plot_best_device_curves(fig, batch_jv, best_curves, base_color, label)
 
-        y_range = [-5, 26] if flip_current else [-26, 5]
+        y_range = [-26, 5]
         fig.update_layout(
             title=f"JV Curves - Best Device per Batch ({len(batches)} batches)",
             xaxis_title="Voltage [V]",
@@ -1391,7 +1338,7 @@ class JVCurvePlotsMixin:
         return fig, "JV_best_by_batch_together.html"
 
     def create_jv_best_by_batch_separate(
-        self, jvc_data, curves_data, colors=None, show_summary=True, flip_current=False
+        self, jvc_data, curves_data, colors=None, show_summary=True
     ):  # noqa: E501
         """Separate figure per batch, each showing the best device in that batch."""
         if colors is None:
@@ -1438,17 +1385,15 @@ class JVCurvePlotsMixin:
 
             base_color = colors[batch_idx % len(colors)]
             label = f"{best_sample}[{best_cell}]"
-            self._plot_best_device_curves(
-                fig, batch_jv, best_curves, base_color, label, flip_current
-            )
+            self._plot_best_device_curves(fig, batch_jv, best_curves, base_color, label)
 
             if show_summary:
                 best_jv = batch_jv[
                     (batch_jv["sample"] == best_sample) & (batch_jv["cell"] == best_cell)
                 ]
-                self._add_jv_summary_annotation(fig, best_jv, flip_current=flip_current)
+                self._add_jv_summary_annotation(fig, best_jv)
 
-            y_range = [-5, 26] if flip_current else [-26, 5]
+            y_range = [-26, 5]
             clean_batch = str(batch).replace(" ", "_").replace("/", "_")
             fig.update_layout(
                 title=f"JV Curves - Best Device: Batch {batch} ({best_sample} [{best_cell}])",
@@ -1476,7 +1421,7 @@ class JVCurvePlotsMixin:
         return figures, figure_names
 
     def create_jv_best_by_variable_together(
-        self, jvc_data, curves_data, colors=None, show_summary=True, flip_current=False
+        self, jvc_data, curves_data, colors=None, show_summary=True
     ):  # noqa: E501
         """One figure showing the best device per condition/variable."""
         if "condition" not in jvc_data.columns:
@@ -1532,11 +1477,9 @@ class JVCurvePlotsMixin:
 
             base_color = colors[cond_idx % len(colors)]
             label = f"{condition}: {best_sample}[{best_cell}]"
-            self._plot_best_device_curves(
-                fig, cond_jv, best_curves, base_color, label, flip_current
-            )
+            self._plot_best_device_curves(fig, cond_jv, best_curves, base_color, label)
 
-        y_range = [-5, 26] if flip_current else [-26, 5]
+        y_range = [-26, 5]
         fig.update_layout(
             title=f"JV Curves - Best Device per Variable ({len(conditions)} conditions)",
             xaxis_title="Voltage [V]",
@@ -1559,7 +1502,7 @@ class JVCurvePlotsMixin:
         return fig, "JV_best_by_variable_together.html"
 
     def create_jv_best_by_variable_separate(
-        self, jvc_data, curves_data, colors=None, show_summary=True, flip_current=False
+        self, jvc_data, curves_data, colors=None, show_summary=True
     ):  # noqa: E501
         """Separate figure per condition/variable, each showing the best device."""
         if "condition" not in jvc_data.columns:
@@ -1616,17 +1559,15 @@ class JVCurvePlotsMixin:
 
             base_color = colors[cond_idx % len(colors)]
             label = f"{best_sample}[{best_cell}]"
-            self._plot_best_device_curves(
-                fig, cond_jv, best_curves, base_color, label, flip_current
-            )
+            self._plot_best_device_curves(fig, cond_jv, best_curves, base_color, label)
 
             if show_summary:
                 best_jv = cond_jv[
                     (cond_jv["sample"] == best_sample) & (cond_jv["cell"] == best_cell)
                 ]
-                self._add_jv_summary_annotation(fig, best_jv, flip_current=flip_current)
+                self._add_jv_summary_annotation(fig, best_jv)
 
-            y_range = [-5, 26] if flip_current else [-26, 5]
+            y_range = [-26, 5]
             clean_cond = str(condition).replace(" ", "_").replace("/", "_")
             fig.update_layout(
                 title=f"JV Curves - Best Device: {condition} ({best_sample} [{best_cell}])",

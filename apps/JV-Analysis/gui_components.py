@@ -257,14 +257,6 @@ class FilterUI:
             layout=widgets.Layout(border="1px solid #ddd", padding="10px", margin="5px 0"),
         )
 
-        self.jv_quadrant_checkbox = widgets.Checkbox(
-            value=False,
-            description="Positive current (flips JV to 1st quadrant)",
-            indent=False,
-            style={"description_width": "initial"},
-            layout=widgets.Layout(width="350px"),
-        )
-
         # Layout components
         self.direction_container = widgets.VBox(
             [widgets.HTML("<b>Filter by Cell Direction:</b>"), self.direction_radio]
@@ -540,10 +532,6 @@ class FilterUI:
                     % (condition, stats["samples"], stats["cells"], stats["measurements"])
                 )
 
-    def get_jv_flip_current(self):
-        """Return True when JV curves should use positive current (1st quadrant)."""
-        return self.jv_quadrant_checkbox.value
-
     def get_selected_items(self):
         """Get list of selected sample_cell combinations from sample selection"""
         # None: no sample selector was built (nothing to filter by). An empty list: the user
@@ -611,20 +599,12 @@ class FilterUI:
 
     def get_widget(self):
         """Get the main filter widget"""
-        jv_orientation_box = widgets.VBox(
-            [
-                widgets.HTML("<b>JV Curve Orientation:</b>"),
-                self.jv_quadrant_checkbox,
-            ],
-            layout=widgets.Layout(border="1px solid #eee", padding="8px", margin="0 0 10px 0"),
-        )
         return widgets.VBox(
             [
                 widgets.HTML("<h3>Select Filters</h3>"),
                 widgets.HTML(
                     "<p>Using the dropdowns below, select filters for the data you want to keep, not remove.</p>"  # noqa: E501
                 ),
-                jv_orientation_box,
                 self.layout,
             ]
         )
