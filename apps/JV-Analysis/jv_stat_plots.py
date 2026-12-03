@@ -60,7 +60,9 @@ def _jv_summary(frame):
         parts.append([f"{label}: " + ("n/a" if pd.isna(v) else spec.format(v)) for v in values])
     if not parts:
         return None
-    return pd.Series([", ".join(row) for row in zip(*parts)], index=frame.index, dtype=object)
+    return pd.Series(
+        [", ".join(row) for row in zip(*parts, strict=False)], index=frame.index, dtype=object
+    )
 
 
 def _px_hover_columns(data):
@@ -435,7 +437,7 @@ class StatPlotsMixin:
                 y=labels,
                 orientation="h",
                 marker=dict(color=color, line=dict(width=0)),
-                text=[f"{p:.1f}% ({n})" for p, n in zip(shares, counts)],
+                text=[f"{p:.1f}% ({n})" for p, n in zip(shares, counts, strict=False)],
                 textposition="outside",
                 cliponaxis=False,
                 customdata=counts,
@@ -676,10 +678,7 @@ class StatPlotsMixin:
         secondary_label = config["secondary_label"]
 
         # Check if required columns exist
-        missing_cols = []
-        for col in [primary_var, secondary_var]:
-            if col not in data.columns:
-                missing_cols.append(col)
+        missing_cols = [col for col in [primary_var, secondary_var] if col not in data.columns]
 
         if missing_cols:
             logger.warning("Warning: Missing columns %s in data", missing_cols)
@@ -1142,7 +1141,7 @@ class StatPlotsMixin:
         )
 
         # Use short labels for display
-        label_map = dict(zip(params, param_labels))
+        label_map = dict(zip(params, param_labels, strict=False))
         melt_df["parameter"] = melt_df["parameter"].map(label_map)
 
         # Fix parameter order
@@ -1264,7 +1263,7 @@ class StatPlotsMixin:
         fig.update_yaxes(matches=None, showticklabels=True, title="")
         n_facet_cols = 2
         n_facet_rows = -(-len(param_labels) // n_facet_cols)  # ceil division
-        for i, (param, label) in enumerate(zip(params, param_labels)):
+        for i, (param, label) in enumerate(zip(params, param_labels, strict=False)):
             fig.update_yaxes(
                 title_text=self.UNIT_LABELS.get(param, label),
                 row=n_facet_rows - (i // n_facet_cols),

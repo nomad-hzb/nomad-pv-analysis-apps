@@ -371,6 +371,59 @@ def test_load_batches_populates_rows_and_batch_sample_counts(mocker):
     assert manager.has_data is True
 
 
+def test_a_process_shared_by_two_batches_counts_for_both(mocker):
+    """One oven run annealed samples of Batch1 and Batch2: both batches went through it."""
+    mocker.patch.object(
+        data_manager,
+        "fetch_samples_per_batch",
+        return_value={"Batch1": ["S1"], "Batch2": ["S2"]},
+    )
+    mocker.patch.object(
+        data_manager,
+        "fetch_process_entries",
+        return_value=[
+            (
+                {
+                    "positon_in_experimental_plan": 3,
+                    "samples": [{"lab_id": "S1"}, {"lab_id": "S2"}],
+                    "layer": [{"layer_material_name": "PbI2"}],
+                },
+                "HySprint_Annealing",
+            )
+        ],
+    )
+
+    manager = LCCDataManager()
+    manager.load_batches("http://x", "tok", ["Batch1", "Batch2"])
+
+    assert sorted(row.batch_id for row in manager.process_rows) == ["Batch1", "Batch2"]
+    assert sorted(row.batch_id for row in manager.material_rows) == ["Batch1", "Batch2"]
+
+
+def test_a_sample_in_a_sub_batch_and_its_parent_counts_for_both(mocker):
+    mocker.patch.object(
+        data_manager,
+        "fetch_samples_per_batch",
+        return_value={"Parent": ["S1", "S2"], "Sub": ["S1"]},
+    )
+    mocker.patch.object(
+        data_manager,
+        "fetch_process_entries",
+        return_value=[
+            (
+                {"positon_in_experimental_plan": 1, "time": 60, "samples": [{"lab_id": "S1"}]},
+                "X",
+            )
+        ],
+    )
+
+    manager = LCCDataManager()
+    manager.load_batches("http://x", "tok", ["Parent", "Sub"])
+
+    assert manager.all_sample_ids == ["S1", "S2"]
+    assert sorted(row.batch_id for row in manager.process_rows) == ["Parent", "Sub"]
+
+
 # ---------------------------------------------------------------------------
 # Cost computation - process rows
 # ---------------------------------------------------------------------------
@@ -1122,7 +1175,7 @@ def test_summary_sheet_has_overhead_and_completeness_columns():
     _build_summary_sheet(workbook, [total])
     ws = workbook["Summary"]
     headers = [c.value for c in ws[1]]
-    row = dict(zip(headers, [c.value for c in ws[2]]))
+    row = dict(zip(headers, [c.value for c in ws[2]], strict=False))
     assert row["Overhead_Total"] == 4.0 and row["Missing_Count"] == 1
     assert row["Complete"].startswith("NO")
     assert row["Grand_Total"] == pytest.approx(7.0)

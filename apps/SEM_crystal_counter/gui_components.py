@@ -448,9 +448,9 @@ class ReviewPanel:
             _draw_rows(rgb, entry.thickness.bottom, BOTTOM_COLOR)
         if self._bottom_draft:
             points = sorted(self._bottom_draft, key=lambda p: p[1])
-            for p0, p1 in zip(points, points[1:]):
+            for p0, p1 in zip(points, points[1:], strict=False):
                 gc.draw_line(rgb, p0, p1, DRAFT_COLOR)
-            gc.draw_dots(rgb, *zip(*points), DRAFT_COLOR, radius=3)
+            gc.draw_dots(rgb, *zip(*points, strict=False), DRAFT_COLOR, radius=3)
         if entry.use_clicks:
             for kind, color in ((0, (40, 110, 255)), (HOLE, (255, 40, 40))):
                 dots = [(y, x) for y, x, k in entry.clicks if (k == HOLE) == (kind == HOLE)]
@@ -461,7 +461,7 @@ class ReviewPanel:
         if len(self._ruler) == 2:
             gc.draw_line(rgb, *self._ruler, RULER_COLOR)
         if self._ruler:
-            gc.draw_dots(rgb, *zip(*self._ruler), RULER_COLOR, radius=3)
+            gc.draw_dots(rgb, *zip(*self._ruler, strict=False), RULER_COLOR, radius=3)
         height, width = rgb.shape[:2]
         with self._figure.batch_update():
             self._figure.data[0].source = pm.png_source(rgb)

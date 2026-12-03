@@ -9,6 +9,7 @@ __institution__ = "Helmholtz-Zentrum Berlin"
 __created__ = "August 2025"
 
 import logging
+from typing import ClassVar
 
 from data_manager import filter_summary
 from jv_curve_plots import JVCurvePlotsMixin
@@ -544,7 +545,7 @@ class PlotManager(JVCurvePlotsMixin, StatPlotsMixin):
     # Short option code -> actual JV parameter column name. These are the real
     # DataFrame column names (also used for data access), so they keep their existing
     # "name(unit)" form -- never rename these values, only their *display* form below.
-    PARAM_COLUMNS = {
+    PARAM_COLUMNS: ClassVar = {
         "voc": "Voc(V)",
         "jsc": "Jsc(mA/cm2)",
         "ff": "FF(%)",
@@ -558,7 +559,9 @@ class PlotManager(JVCurvePlotsMixin, StatPlotsMixin):
     }
 
     # Column name -> axis/legend display label, with units in [..] rather than (..).
-    UNIT_LABELS = {col: col.replace("(", " [").replace(")", "]") for col in PARAM_COLUMNS.values()}
+    UNIT_LABELS: ClassVar = {
+        col: col.replace("(", " [").replace(")", "]") for col in PARAM_COLUMNS.values()
+    }
 
     def __init__(self):
         self.plot_output_path = ""

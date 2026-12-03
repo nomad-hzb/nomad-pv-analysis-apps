@@ -52,7 +52,8 @@ the number of runs after a design exists) and **Export**.
        `DMF,DMSO,GBL`.
    - *Description* (optional): goes into the exported protocol.
    - A row with a red border has Min >= Max. A number that is not a number gets a red border
-     when you press Enter. Comma and dot are both accepted as the decimal separator.
+     when you press Enter or leave the field; the Min >= Max check runs then too. Comma and dot
+     are both accepted as the decimal separator.
 7. **Generate Samples.** If a variable has a problem, no design is generated and the problems
    are listed under the button (a variable is never dropped silently). On success the app
    switches to Tab 2. *Regenerate* picks a new seed and generates again.

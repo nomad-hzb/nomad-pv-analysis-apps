@@ -18,7 +18,7 @@ Author: HySprint Team
 
 import html
 import logging
-from typing import Optional, Tuple
+from typing import ClassVar, Optional, Tuple
 
 import numpy as np
 import pandas as pd
@@ -307,7 +307,7 @@ class PlotManager:
         if aggregation == "All Points":
             # Expand rows with list values
             expanded_rows = []
-            for idx, row in df.iterrows():
+            for _idx, row in df.iterrows():
                 x_val = row[x_col]
                 y_val = row[y_col]
 
@@ -389,7 +389,7 @@ class PlotManager:
         return result
 
     # Single-color lookup table
-    _SINGLE_COLORS = {
+    _SINGLE_COLORS: ClassVar = {
         "Blue": "#2E86AB",
         "Red": "#E84855",
         "Green": "#3BB273",
@@ -480,7 +480,7 @@ class PlotManager:
                 # Categorical colors - one trace per category, colored by colorscale
                 categories = sorted(color_data.dropna().unique())
                 cat_colors = self._get_trace_colors(colorscale, len(categories))
-                for category, cat_color in zip(categories, cat_colors):
+                for category, cat_color in zip(categories, cat_colors, strict=False):
                     mask = color_data == category
                     subset = df[mask]
                     customdata = build_customdata(subset)
@@ -1035,7 +1035,7 @@ class PlotManager:
             else:
                 categories = sorted(scores_df[color_col].dropna().unique())
                 colors = self._get_trace_colors("Viridis", len(categories))
-                for category, color in zip(categories, colors):
+                for category, color in zip(categories, colors, strict=False):
                     subset = scores_df[scores_df[color_col] == category]
                     self.pca_widget.add_trace(
                         go.Scatter(
@@ -1231,7 +1231,7 @@ class PlotManager:
                     corr = df[x_col].corr(df[y_col])
                     print(f"\nCorrelation: {corr:.3f}")
                 except Exception:
-                    pass
+                    logger.debug("No correlation for %s vs %s", x_col, y_col, exc_info=True)
 
     def create_box_plot(
         self,
@@ -1280,7 +1280,7 @@ class PlotManager:
             categories = sorted(df[color_col].dropna().unique())
             cat_colors = self._get_trace_colors(colorscale, len(categories))
 
-            for category, color in zip(categories, cat_colors):
+            for category, color in zip(categories, cat_colors, strict=False):
                 mask = df[color_col] == category
                 subset = df[mask]
                 text = subset["sample_id"].tolist() if has_sample_id else None
@@ -1308,7 +1308,7 @@ class PlotManager:
             x_groups = _ordered_unique_values(df[x_col])
             group_colors = self._get_trace_colors(colorscale, len(x_groups))
 
-            for x_val, color in zip(x_groups, group_colors):
+            for x_val, color in zip(x_groups, group_colors, strict=False):
                 mask = df[x_col] == x_val
                 subset = df[mask]
                 text = subset["sample_id"].tolist() if has_sample_id else None

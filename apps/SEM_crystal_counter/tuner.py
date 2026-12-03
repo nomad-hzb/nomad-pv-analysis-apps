@@ -221,10 +221,9 @@ def _final_cached(name: str, stamp: tuple, core_version: str, params_json: str, 
 
 
 _s, _t = gc.PRESETS["smooth"], gc.PRESETS["striped"]
-assert (_s.background_sigma_nm, _s.denoise_strength) == (
-    _t.background_sigma_nm,
-    _t.denoise_strength,
-)
+# The cache below is shared by both presets, so they must denoise alone the same way.
+if (_s.background_sigma_nm, _s.denoise_strength) != (_t.background_sigma_nm, _t.denoise_strength):
+    raise RuntimeError("the smooth and striped presets must share background and denoising")
 
 
 @st.cache_data(persist="disk", show_spinner="Denoising (cached on disk after the first time)...")
@@ -497,7 +496,8 @@ def set_clicks(new_clicks: list) -> None:
 def clicks_from_table(table) -> list:
     """ImageJ-style points (read_points) -> clicks: grains and unsure grains, plus holes."""
     return [
-        (y, x, HOLE if hole else 0) for y, x, hole in zip(table["y"], table["x"], table["hole"])
+        (y, x, HOLE if hole else 0)
+        for y, x, hole in zip(table["y"], table["x"], table["hole"], strict=False)
     ]
 
 

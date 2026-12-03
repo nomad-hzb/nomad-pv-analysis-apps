@@ -1,3 +1,5 @@
+from typing import ClassVar
+
 import ipywidgets as widgets
 import numpy as np
 import pandas as pd
@@ -2647,7 +2649,7 @@ def test_click_handler_hands_the_html_to_the_gui():
     pmgr.register_click_handler({"S1": "https://e.test/S1"}, shown.append)
 
     class _Points:
-        point_inds = [0]
+        point_inds: ClassVar = [0]
 
     pmgr._click_handler(pmgr.plot_widget.data[0], _Points(), None)
     assert "S1" in shown[0] and "https://e.test/S1" in shown[0]

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import urllib.parse
+from typing import ClassVar
 
 import data_manager as dm_module
 import ipywidgets as widgets
@@ -278,7 +279,7 @@ class CurvePlotPanel:
 class BoxPlotPanel:
     """EQE parameter box plot."""
 
-    _BOX_OPTIONS = [
+    _BOX_OPTIONS: ClassVar = [
         ("bandgap", ("bandgap_eqe", "bandgap / eV")),
         ("jsc", ("integrated_jsc", "jsc / A/cm\u00b2")),
         ("j0rad", ("integrated_j0rad", "j0rad / A/cm\u00b2")),

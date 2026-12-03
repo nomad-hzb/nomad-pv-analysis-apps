@@ -8,6 +8,7 @@ data_manager, plot_manager are imported as plain local names.
 from __future__ import annotations
 
 import logging
+from typing import ClassVar
 
 import ipywidgets as widgets
 import pandas as pd
@@ -57,7 +58,7 @@ class ParameterPanel:
 
     # Only inputs the analysis actually uses. Bandgap, Nc, Nv, kT and a per-sample "Fit
     # Interval" used to be collected here and read nowhere, so tuning them changed nothing.
-    _DEFAULTS = dict(
+    _DEFAULTS: ClassVar = dict(
         lambda_laser=705e-9,
         spot_diameter=2.72e-4,
         thickness=0.0,

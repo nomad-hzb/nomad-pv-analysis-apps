@@ -554,6 +554,7 @@ class ExperimentSummarizer:
             response.raise_for_status()
             return response.json()["choices"][0]["message"]["content"]
         except Exception as e:
+            logger.debug("AI summary request failed", exc_info=True)
             return f"Error: {str(e)}"
 
     # ── HTML display ──────────────────────────────────────────────────────────
@@ -880,8 +881,8 @@ class AISummaryPanel:
                 dataset_cache["metadata"] = None
 
             analyzer_instance.gui.batch_selector.observe(on_batch_change, names="value")
-        except Exception:
-            pass  # not critical if gui not yet available
+        except Exception:  # not critical if the gui is not available yet
+            logger.debug("AI summary: batch selector not hooked up", exc_info=True)
 
         # ── Layout ─────────────────────────────────────────────────────
 
@@ -906,7 +907,7 @@ class AISummaryPanel:
                 self.followup_button,
                 self.clear_history_button,
             ],
-            layout=widgets.Layout(margin="8px 0px", gap="8px", flex_wrap="wrap"),
+            layout=widgets.Layout(margin="8px 0px", flex_wrap="wrap"),
         )
 
         self._root = widgets.VBox(

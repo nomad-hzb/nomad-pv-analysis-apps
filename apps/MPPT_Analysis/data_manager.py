@@ -6,7 +6,7 @@ import json
 import logging
 import math
 import warnings
-from datetime import datetime
+from datetime import datetime, timezone
 
 import numpy as np
 import pandas as pd
@@ -319,7 +319,7 @@ def fit_curve(t_data, y_data, model, frame_range=None, initial_values=None):
         return None
 
     params = {}
-    for param_name, param_value in zip(model.columns, fit_params):
+    for param_name, param_value in zip(model.columns, fit_params, strict=False):
         if hasattr(param_value, "nominal_value"):
             params[param_name] = param_value.nominal_value
             params[f"{param_name}_error"] = param_value.std_dev
@@ -595,6 +595,7 @@ class DataManager:
             return (curves, sample_ids, entries, properties), None
 
         except Exception as e:
+            logger.debug("Loading MPPT data failed", exc_info=True)
             return None, f"Error loading data: {str(e)}"
 
     def get_curve_ids_for_sample(self, curves_data, sample_ids, sample_id):
@@ -882,7 +883,8 @@ class DataManager:
         """
         from hysprint_utils.api_calls import edit_entry
 
-        computed_at = datetime.utcnow().isoformat()
+        # naive UTC, as utcnow() wrote it (utcnow is deprecated)
+        computed_at = datetime.now(timezone.utc).replace(tzinfo=None).isoformat()
         outcomes = []
         written_entry_ids: set[str] = set()
 
@@ -1013,7 +1015,8 @@ class DataManager:
                                     "data": sample_data[variable].values,
                                 }
                             )
-            except:  # noqa: E722
+            except Exception:
+                logger.debug("Sample skipped while collecting %s", variable, exc_info=True)
                 continue
 
         if cleaned:

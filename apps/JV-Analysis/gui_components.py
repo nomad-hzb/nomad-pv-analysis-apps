@@ -404,7 +404,7 @@ class FilterUI:
                 """Select all available samples"""
                 self.selected_samples = set()
                 selected_count = 0
-                for index, info in batch_sample_info.iterrows():
+                for index, _info in batch_sample_info.iterrows():
                     batch, sample, condition = index
                     self.selected_samples.add((batch, sample))
                     selected_count += 1
@@ -485,7 +485,7 @@ class FilterUI:
 
             # Initialize with all samples selected
             self.selected_samples = set()
-            for index, info in batch_sample_info.iterrows():
+            for index, _info in batch_sample_info.iterrows():
                 batch, sample, condition = index
                 self.selected_samples.add((batch, sample))
             self._update_sample_status()
@@ -1046,7 +1046,7 @@ class SaveUI:
         """Create zip file with plots"""
         zip_buffer = io.BytesIO()
         with zipfile.ZipFile(zip_buffer, "a", zipfile.ZIP_DEFLATED, False) as zip_file:
-            for fig, name in zip(figures, names):
+            for fig, name in zip(figures, names, strict=False):
                 try:
                     html_str = fig.to_html(include_plotlyjs="cdn")
                     zip_file.writestr(name, html_str)
@@ -1057,8 +1057,8 @@ class SaveUI:
 
                         img_bytes = pio.to_image(fig, format="png")
                         zip_file.writestr(name.replace(".html", ".png"), img_bytes)
-                    except:  # noqa: E722
-                        pass  # Skip PNG if not possible
+                    except Exception:  # skip the PNG if it cannot be rendered
+                        logger.debug("No PNG for %s", name, exc_info=True)
                 except Exception as e:
                     logger.error("Error saving %s: %s", name, e)
 
@@ -1316,10 +1316,7 @@ class ColorSchemeSelector:
             return colors[:num_colors]
         else:
             # Need more colors than available - cycle through the scheme
-            repeated_colors = []
-            for i in range(num_colors):
-                repeated_colors.append(colors[i % len(colors)])
-            return repeated_colors
+            return [colors[i % len(colors)] for i in range(num_colors)]
 
     def get_widget(self):
         """Get the color scheme selector widget"""

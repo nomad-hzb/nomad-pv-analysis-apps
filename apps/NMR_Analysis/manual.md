@@ -27,9 +27,11 @@ the sample has several.
      top of each other).
    - *Spectrum Colors*: one colour picker per spectrum.
 3. **Single Spectrum Analyzer.** Choose a spectrum in *Sample*.
-   - *Min Peak Height* (0.01 to 1): peaks are found on the spectrum scaled to 0 to 1 and are
-     those higher than this value. They are marked with a red x and listed under *Peak Detection
-     Results* with their chemical shift and intensity.
+   - *Min Peak Prominence* (0.01 to 1): peaks are found on the spectrum scaled to 0 to 1 and
+     are those that rise at least this much above their own base (their prominence), so a
+     raised or sloping baseline does not change which peaks are found. The tallest peak (often
+     the solvent) sets the 0 to 1 scale. Peaks are marked with a red x and listed under *Peak
+     Detection Results* with their chemical shift (3 decimals) and intensity.
    - *Range Start (ppm)* and *Range End (ppm)* (in either order) set the integration range; it
      is shaded yellow in the plot. *Integrate Range* shows, under *Integration Results*, the
      start, end, the integral (trapezoidal rule over the range, along increasing ppm, so the

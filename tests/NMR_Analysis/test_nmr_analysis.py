@@ -124,7 +124,7 @@ def _spectrum(shifts, intensities, name="meas"):
 def test_overlay_draws_every_point_of_the_spectrum(loaded_manager):
     """A hidden 'keep points above 20x the median' filter left 2 of 6 points and joined them."""
     fig = NMRPlotManager.plot_overlay(loaded_manager.data, colors={})
-    for trace, (_, row) in zip(fig.data, loaded_manager.data.iterrows()):
+    for trace, (_, row) in zip(fig.data, loaded_manager.data.iterrows(), strict=False):
         assert len(trace.x) == len(row["chemical_shift"])
         assert list(trace.y) == list(row["intensity"])
 
@@ -247,3 +247,35 @@ def test_decimation_copes_with_nan_and_analysis_still_uses_full_data():
     assert result["integral"] == pytest.approx(2.0, rel=1e-3)  # full resolution
     fig = NMRPlotManager.plot_overlay(manager.data, colors={})
     assert len(fig.data[0].x) <= 4002
+
+
+def _two_peaks_on_a_ramp():
+    """A small peak at 2 ppm and a big one at 6 ppm on a baseline rising from 0 to 0.6."""
+    x = np.linspace(0.0, 10.0, 2001)
+
+    def peak(centre, height):
+        return height * np.exp(-(((x - centre) / 0.05) ** 2))
+
+    y = 0.06 * x + peak(2.0, 0.3) + peak(6.0, 1.0)
+    return x, y
+
+
+def test_peak_detection_uses_prominence_so_a_sloping_baseline_does_not_matter():
+    x, y = _two_peaks_on_a_ramp()
+    _, peaks = NMRPlotManager.plot_single(list(x), list(y), "S1", min_prominence=0.1)
+    assert np.allclose(sorted(peaks["Chemical Shift (ppm)"]), [2.0, 6.0], atol=0.01)
+
+
+def test_baseline_ramp_alone_is_not_a_peak():
+    x = np.linspace(0.0, 10.0, 501)
+    _, peaks = NMRPlotManager.plot_single(list(x), list(0.1 * x), "S1", min_prominence=0.01)
+    assert peaks.empty
+
+
+def test_peak_table_holds_numbers_not_text():
+    x, y = _two_peaks_on_a_ramp()
+    _, peaks = NMRPlotManager.plot_single(list(x), list(y), "S1", min_prominence=0.1)
+    assert peaks["Chemical Shift (ppm)"].dtype.kind == "f"
+    assert peaks["Intensity"].dtype.kind == "f"
+    # full precision is kept: the GUI rounds only for display
+    assert peaks["Chemical Shift (ppm)"].iloc[0] == pytest.approx(2.0, abs=0.006)

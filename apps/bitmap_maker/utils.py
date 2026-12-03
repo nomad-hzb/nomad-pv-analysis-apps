@@ -314,53 +314,88 @@ def floyd_steinberg_dither(shape, black_percentage):
     return black
 
 
+VAC_SIZE = 64
+_VAC_CACHE: dict = {}
+
+
+def _void_and_cluster_ranks(size=VAC_SIZE, sigma=1.5, seed=None):
+    """Ulichney's void-and-cluster threshold matrix: every pixel of a size x size tile gets a
+    rank 0..size*size-1, and the pixels of rank < n are an even (blue-noise) pattern for every
+    n. The tile wraps around, so tiling it leaves no seams. Built once per seed and cached:
+    about 3 * size**2 vectorised steps."""
+    key = (size, sigma, seed)
+    if key in _VAC_CACHE:
+        return _VAC_CACHE[key]
+
+    n = size * size
+    # Gaussian weight of every offset on the torus: energy[p] = sum of weights to all ones
+    d = np.minimum(np.arange(size), size - np.arange(size))
+    kernel = np.exp(-(d[:, None] ** 2 + d[None, :] ** 2) / (2.0 * sigma**2))
+
+    def energy_of(pattern):
+        return np.real(np.fft.ifft2(np.fft.fft2(pattern) * np.fft.fft2(kernel)))
+
+    def toggle(pattern, energy, index, value):
+        r, c = divmod(int(index), size)
+        pattern[r, c] = value
+        shifted = np.roll(np.roll(kernel, r, axis=0), c, axis=1)
+        energy += shifted if value else -shifted
+
+    def tightest_cluster(pattern, energy):
+        return np.argmax(np.where(pattern, energy, -np.inf))
+
+    def largest_void(pattern, energy):
+        return np.argmin(np.where(pattern, np.inf, energy))
+
+    # Initial pattern: 10 % random ones, then moved until no one sits in a cluster that a
+    # void would take more evenly
+    rng = np.random.default_rng(seed)
+    initial = np.zeros((size, size), dtype=bool)
+    initial.flat[rng.choice(n, size=max(1, n // 10), replace=False)] = True
+    energy = energy_of(initial.astype(float))
+    for _ in range(n):
+        cluster = tightest_cluster(initial, energy)
+        toggle(initial, energy, cluster, False)
+        void = largest_void(initial, energy)
+        toggle(initial, energy, void, True)
+        if void == cluster:
+            break
+    ones = int(initial.sum())
+    ranks = np.zeros(n, dtype=np.int64)
+
+    # Phase 1: take ones away from the tightest cluster; they get the ranks below `ones`
+    pattern = initial.copy()
+    energy = energy_of(pattern.astype(float))
+    for rank in range(ones - 1, -1, -1):
+        index = tightest_cluster(pattern, energy)
+        toggle(pattern, energy, index, False)
+        ranks[index] = rank
+
+    # Phase 2 and 3: fill the largest void until the tile is full. (Filling the tightest
+    # cluster of zeros, as phase 3 is usually written, picks the same pixel on a torus.)
+    pattern = initial.copy()
+    energy = energy_of(pattern.astype(float))
+    for rank in range(ones, n):
+        index = largest_void(pattern, energy)
+        toggle(pattern, energy, index, True)
+        ranks[index] = rank
+
+    result = ranks.reshape(size, size)
+    _VAC_CACHE[key] = result
+    return result
+
+
 def void_and_cluster(shape, black_percentage, seed=None):
     """
-    Void-and-cluster algorithm for homogeneous distribution
-    Iteratively fills voids and removes clusters. seed makes the start pattern reproducible;
-    like the other patterns it never touches numpy's global random state.
+    Void-and-cluster dithering (Ulichney): a threshold matrix whose lowest ranks are evenly
+    spread for any coverage, tiled over the image. The black pixels are the lowest ranks, so
+    the coverage is exact. seed picks the start pattern of the matrix; numpy's global random
+    state is never touched.
     """
     rows, cols = shape
-    total_pixels = rows * cols
-    rng = np.random.default_rng(seed)
-
-    # Start with random distribution
-    pattern = rng.random(shape) < (black_percentage / 100.0)
-
-    # Create Gaussian filter for detecting voids/clusters
-    def gaussian_weights(size=5, sigma=1.5):
-        ax = np.arange(-size // 2 + 1.0, size // 2 + 1.0)
-        xx, yy = np.meshgrid(ax, ax)
-        kernel = np.exp(-(xx**2 + yy**2) / (2.0 * sigma**2))
-        return kernel / kernel.sum()
-
-    kernel = gaussian_weights()
-
-    # Refine pattern
-    iterations = min(20, max(5, int(np.sqrt(total_pixels) / 10)))
-    for _ in range(iterations):
-        if not SCIPY_AVAILABLE:
-            break
-
-        density = ndimage.convolve(pattern.astype(float), kernel, mode="constant")
-
-        # Find largest void (lowest density in empty area)
-        void_candidates = ~pattern
-        if void_candidates.any():
-            void_densities = np.where(void_candidates, density, np.inf)
-            void_pos = np.unravel_index(np.argmin(void_densities), shape)
-
-            # Find largest cluster (highest density in filled area)
-            cluster_candidates = pattern
-            if cluster_candidates.any():
-                cluster_densities = np.where(cluster_candidates, density, -np.inf)
-                cluster_pos = np.unravel_index(np.argmax(cluster_densities), shape)
-
-                # Swap
-                pattern[void_pos] = True
-                pattern[cluster_pos] = False
-
-    return pattern
+    tile = _void_and_cluster_ranks(seed=seed)
+    tiled = np.tile(tile, (rows // VAC_SIZE + 1, cols // VAC_SIZE + 1))[:rows, :cols]
+    return _lowest_fraction_mask(tiled, black_percentage)
 
 
 def jittered_grid(shape, black_percentage, jitter_amount=0.4, seed=None):

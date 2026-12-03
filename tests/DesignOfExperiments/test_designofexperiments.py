@@ -655,7 +655,7 @@ def test_protocol_follows_the_table_order_and_numbers_instead_of_reshuffling():
     assert "RANDOMIZED (seed 5)" in protocol
     runs = [line for line in protocol.splitlines() if line.startswith("Run ")]
     assert len(runs) == 6
-    for (_, row), line in zip(table.iterrows(), runs):
+    for (_, row), line in zip(table.iterrows(), runs, strict=False):
         assert line.startswith(
             f"Run {int(row['run_order'])} (experiment_id {int(row['experiment_id'])})"
         )
@@ -767,7 +767,9 @@ def test_warnings_from_a_run_are_shown_with_the_design_and_not_silenced_globally
     original = instance.sampling_engine.generate_samples
 
     def noisy(*args, **kwargs):
-        warnings.warn("Sobol balance properties hold only for a power of 2", UserWarning)
+        warnings.warn(
+            "Sobol balance properties hold only for a power of 2", UserWarning, stacklevel=2
+        )
         return original(*args, **kwargs)
 
     instance.sampling_engine.generate_samples = noisy

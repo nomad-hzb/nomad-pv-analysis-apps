@@ -1124,13 +1124,16 @@ class LCCDataManager:
         self.all_sample_ids = []
 
         samples_per_batch = fetch_samples_per_batch(url, token, batch_ids)
-        sample_to_batch: dict[str, str] = {}
+        # a sample can sit in two selected batches (a sub-batch and its parent): keep both
+        sample_to_batches: dict[str, list[str]] = {}
         for batch_id, sample_ids in samples_per_batch.items():
             self.batch_sample_counts[batch_id] = len(sample_ids)
             for sample_id in sample_ids:
-                sample_to_batch[sample_id] = batch_id
+                batches = sample_to_batches.setdefault(sample_id, [])
+                if batch_id not in batches:
+                    batches.append(batch_id)
 
-        all_sample_ids = list(sample_to_batch)
+        all_sample_ids = list(sample_to_batches)
         self.all_sample_ids = all_sample_ids
         if not all_sample_ids:
             logger.warning("No samples found in selected batches: %s", batch_ids)
@@ -1146,29 +1149,27 @@ class LCCDataManager:
             if not covered_sample_ids:
                 continue
 
-            # A process instance normally covers samples from a single batch;
-            # if it spans more than one (e.g. a shared oven run across
-            # batches), it is attributed here to the first covered sample's
-            # batch as a documented simplification (see Guide sheet).
-            batch_id = next(
-                (sample_to_batch[sid] for sid in covered_sample_ids if sid in sample_to_batch),
-                None,
-            )
-            if batch_id is None:
-                continue
+            # A process that covers samples of several selected batches (a shared oven run)
+            # belongs to each of them: costs are per batch and per process type, so every
+            # batch that went through it is charged (it used to go to the first batch only).
+            batch_ids_covered: list[str] = []
+            for sid in covered_sample_ids:
+                for batch_id in sample_to_batches.get(sid, []):
+                    if batch_id not in batch_ids_covered:
+                        batch_ids_covered.append(batch_id)
 
             num_samples_covered = len(covered_sample_ids)
-
-            self.process_rows.extend(
-                extract_process_step_rows(
-                    process_data, entry_type, batch_id, num_samples_covered, covered_sample_ids
+            for batch_id in batch_ids_covered:
+                self.process_rows.extend(
+                    extract_process_step_rows(
+                        process_data, entry_type, batch_id, num_samples_covered, covered_sample_ids
+                    )
                 )
-            )
-            self.material_rows.extend(
-                extract_material_rows(
-                    process_data, entry_type, batch_id, num_samples_covered, covered_sample_ids
+                self.material_rows.extend(
+                    extract_material_rows(
+                        process_data, entry_type, batch_id, num_samples_covered, covered_sample_ids
+                    )
                 )
-            )
 
         logger.info(
             "Loaded %d process rows, %d material rows for %d batches.",

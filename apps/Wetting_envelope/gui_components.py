@@ -67,7 +67,7 @@ class DeletableList:
         self._get_rows = get_rows_fn  # () -> list[str]
         self._on_delete = on_delete_fn  # (int) -> None
         self._empty_text = empty_text
-        self._container = widgets.VBox(layout=widgets.Layout(gap="2px"))
+        self._container = widgets.VBox()
         self._row_widget_ids: set = set()  # every widget the shown rows are made of
         self.refresh()
 
@@ -107,7 +107,7 @@ class DeletableList:
             row_widgets.append(
                 widgets.HBox(
                     [btn, text],
-                    layout=widgets.Layout(align_items="center", gap="4px"),
+                    layout=widgets.Layout(align_items="center"),
                 )
             )
         self._container.children = row_widgets
@@ -429,7 +429,7 @@ class PlotSettingsPanel:
             [
                 _section_header("Plot Settings"),
                 self._title,
-                widgets.HBox([self._plot_btn, self._clear_btn], layout=widgets.Layout(gap="8px")),
+                widgets.HBox([self._plot_btn, self._clear_btn]),
             ],
             layout=widgets.Layout(padding="8px"),
         )

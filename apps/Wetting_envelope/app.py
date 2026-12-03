@@ -44,10 +44,10 @@ class WettingEnvelopeApp:
     def display(self) -> None:
         top_row = widgets.HBox(
             [self._mat_panel.widget, self._sol_panel.widget],
-            layout=widgets.Layout(gap="16px", flex_wrap="wrap"),
+            layout=widgets.Layout(flex_wrap="wrap"),
         )
         app_layout = widgets.VBox(
             [manual_panel(__file__), top_row, self._settings_panel.widget, self._plot_panel.widget],
-            layout=widgets.Layout(padding="12px", gap="8px"),
+            layout=widgets.Layout(padding="12px"),
         )
         ipydisplay(app_layout)

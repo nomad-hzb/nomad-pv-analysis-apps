@@ -262,8 +262,8 @@ class PeakDetector:
                 # FWHM = 2.355 * sigma for Gaussian
                 peak_data["sigma"] = (peak_data["right_base"] - peak_data["left_base"]) / 2.355
 
-            except Exception:
-                # Fallback values
+            except Exception as e:
+                debug_print(f"Peak width estimate failed ({e}); default width used", "FIT")
                 peak_data["width"] = 10.0
                 peak_data["sigma"] = 5.0
                 peak_data["width_height"] = peak_data["height"] / 2
@@ -275,7 +275,8 @@ class PeakDetector:
                 peak_data["area"] = np.trapezoid(
                     intensities[left_idx:right_idx], wavelengths[left_idx:right_idx]
                 )
-            except Exception:
+            except Exception as e:
+                debug_print(f"Peak area integration failed ({e}); Gaussian estimate used", "FIT")
                 peak_data["area"] = peak_data["height"] * peak_data["sigma"] * np.sqrt(2 * np.pi)
 
             peak_info.append(peak_data)
@@ -371,8 +372,8 @@ class FittingModels:
                 side is provided and the auto-default for the other side would
                 invalidate it (e.g. auto min > user max), relax the auto side
                 down to `floor` / up to +inf so the user's bound is preserved."""
-                umin = peak_info.get(key_min)
-                umax = peak_info.get(key_max)
+                umin = peak_info.get(key_min)  # noqa: B023 - called within this loop pass
+                umax = peak_info.get(key_max)  # noqa: B023 - called within this loop pass
                 lo = umin if umin is not None else default_min
                 hi = umax if umax is not None else default_max
                 if umax is not None and umin is None and lo >= hi:
@@ -388,7 +389,7 @@ class FittingModels:
                 for mostly-Gaussian peaks) gives no gradient and can stall the fit."""
                 if value > lo:
                     return value
-                return min(lo + max(0.1 * peak_info["sigma"], 9 * lo), (lo + hi) / 2)
+                return min(lo + max(0.1 * peak_info["sigma"], 9 * lo), (lo + hi) / 2)  # noqa: B023 - called within this loop pass
 
             if peak_info["type"] == "Gaussian":
                 c = peak_info["center"]
@@ -644,7 +645,7 @@ class FittingModels:
             # Sequential fitting: each frame uses the previous successful result as
             # start values. Parallelism is incompatible with this sequential dependency.
             last_successful_result = None
-            for i, (time, spectrum) in enumerate(zip(timestamps, data_matrix)):
+            for i, (time, spectrum) in enumerate(zip(timestamps, data_matrix, strict=False)):
                 current_params = self._apply_smart_init(fit_params, last_successful_result)
                 args = (i, time, wavelengths, spectrum, current_params, True)
                 result = self._fit_single_spectrum_worker_smart(args)
@@ -658,7 +659,7 @@ class FittingModels:
             # Parallel fitting when smart init is not needed
             fit_args = [
                 (i, time, wavelengths, spectrum, fit_params, False)
-                for i, (time, spectrum) in enumerate(zip(timestamps, data_matrix))
+                for i, (time, spectrum) in enumerate(zip(timestamps, data_matrix, strict=False))
             ]
             with ProcessPoolExecutor(max_workers=max_workers) as executor:
                 future_to_idx = {

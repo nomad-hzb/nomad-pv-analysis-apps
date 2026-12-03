@@ -64,7 +64,7 @@ class BackgroundHandlersMixin:
             return background
 
         except Exception as e:
-            raise ValueError(f"Error loading custom background: {str(e)}")
+            raise ValueError(f"Error loading custom background: {str(e)}") from e
 
     def on_custom_background_upload(self, change):
         """Handle custom background file upload"""

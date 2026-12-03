@@ -260,7 +260,7 @@ def _points(fig):
         assert parts[-1].startswith("%{customdata[") and parts[-1].endswith("]}"), parts[-1]
         fields[JV_LINE] = parts[-1]
         xs = trace.x if trace.x is not None else [None] * len(trace.y)
-        for x, value, custom in zip(xs, trace.y, trace.customdata):
+        for x, value, custom in zip(xs, trace.y, trace.customdata, strict=False):
             if not pd.isna(value):
                 shown = {label: _resolve(v, x, custom) for label, v in fields.items()}
                 out.append((float(value), shown))
@@ -286,7 +286,7 @@ def _check(fig_or_figs, df, columns=("PCE(%)",)):
     for column in columns:
         rows = df.dropna(subset=[column])
         values = rows[column].abs() if column.startswith("Jsc") else rows[column]
-        for value, (_, row) in zip(values, rows.iterrows()):
+        for value, (_, row) in zip(values, rows.iterrows(), strict=False):
             expected[float(value)] = {label: str(row[col]) for label, col in HOVER.items()}
             expected[float(value)][JV_LINE] = _jv_line(row)
     points = [p for fig in figs for p in _points(fig)]

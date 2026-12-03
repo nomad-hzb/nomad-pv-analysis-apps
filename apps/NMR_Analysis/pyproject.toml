@@ -1,6 +1,6 @@
 [project]
 name = "nmr-plotter"
-version = "0.3.0"
+version = "0.4.0"
 description = "NMR spectrum viewer and analyzer for HySPRINT NOMAD data"
 requires-python = ">=3.10"
 dependencies = [
@@ -9,8 +9,6 @@ dependencies = [
     "plotly>=5.0",
     "pandas>=2.0",
     "numpy>=1.24",
-    "natsort>=8.0",
-    "ipympl>=0.9",
     "pydantic>=2.0",
     "scipy>=1.10",
 ]

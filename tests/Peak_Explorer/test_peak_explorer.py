@@ -897,7 +897,7 @@ def test_importing_the_data_and_plot_layers_needs_no_widget_library(tmp_path):
     )
     app = Path(__file__).resolve().parents[2] / "apps" / "Peak_Explorer"
     shared = app.parents[1] / "shared"
-    out = subprocess.run(
+    out = subprocess.run(  # noqa: S603 - this interpreter with a fixed script
         [sys.executable, "-P", "-c", code % (app, shared)], capture_output=True, text=True
     )
     assert out.stdout.strip() == "False", out.stdout + out.stderr
