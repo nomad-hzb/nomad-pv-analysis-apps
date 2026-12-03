@@ -146,7 +146,7 @@ class SingleSpectrumPanel:
             min=0.01,
             max=1.0,
             step=0.01,
-            description="Min Peak Height:",
+            description="Min Peak Prominence:",
             style={"description_width": "initial"},
             layout=widgets.Layout(width="340px"),
         )
@@ -234,7 +234,7 @@ class SingleSpectrumPanel:
             intensity=inten,
             label=label,
             color=self._color_picker.value,
-            height_threshold=self._height_slider.value,
+            min_prominence=self._height_slider.value,
             range_start=self._range_start.value,
             range_end=self._range_end.value,
         )
@@ -248,9 +248,12 @@ class SingleSpectrumPanel:
             if peak_df.empty:
                 print("No peaks found with the current threshold.")
             else:
-                shifts = [float(v) for v in peak_df["Chemical Shift (ppm)"]]
-                print(f"Found {len(peak_df)} peaks ({min(shifts):.2f} to {max(shifts):.2f} ppm).")
-                ipydisplay(peak_df)
+                shifts = peak_df["Chemical Shift (ppm)"]
+                print(f"Found {len(peak_df)} peaks ({shifts.min():.2f} to {shifts.max():.2f} ppm).")
+                # 3 decimals: 1H multiplet lines closer than 0.005 ppm stay apart
+                ipydisplay(
+                    peak_df.style.format({"Chemical Shift (ppm)": "{:.3f}", "Intensity": "{:.2f}"})
+                )
 
     def _run_integration(self) -> None:
         _sid, _label, cs, inten = self._current_spectrum()
