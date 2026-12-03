@@ -123,7 +123,7 @@ class NMRDataManager:
         position = frame.groupby("sample_id").cumcount() + 1
         frame["measurement_id"] = [
             sid if n == 1 else f"{sid} #{k}"
-            for sid, n, k in zip(frame["sample_id"], counts, position)
+            for sid, n, k in zip(frame["sample_id"], counts, position, strict=False)
         ]
         self.data = frame
         self.original_data = self.data.copy()

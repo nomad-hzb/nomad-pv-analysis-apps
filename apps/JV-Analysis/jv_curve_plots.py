@@ -124,7 +124,7 @@ class JVCurvePlotsMixin:
         voltage_measurements = {}
         current_measurements = {}
 
-        for idx, curve_row in best_device_curves.iterrows():
+        for _idx, curve_row in best_device_curves.iterrows():
             direction = curve_row["direction"]
             variable_type = curve_row["variable"]
 
@@ -388,8 +388,8 @@ class JVCurvePlotsMixin:
     def create_jv_all_cells_plot(self, jvc_data, curves_data, colors=None, flip_current=False):
         """Plot JV curves for all cells in the complete dataset"""
 
-        jv_devices = set(zip(jvc_data["sample"], jvc_data["cell"]))
-        curves_devices = set(zip(curves_data["sample"], curves_data["cell"]))
+        jv_devices = set(zip(jvc_data["sample"], jvc_data["cell"], strict=False))
+        curves_devices = set(zip(curves_data["sample"], curves_data["cell"], strict=False))
 
         matching_devices = jv_devices.intersection(curves_devices)
         jv_only_devices = jv_devices - curves_devices
@@ -448,7 +448,7 @@ class JVCurvePlotsMixin:
         unique_devices = jvc_data.groupby(["sample", "cell"]).first().reset_index()
 
         plot_count = 0
-        for idx, device_row in unique_devices.iterrows():
+        for _idx, device_row in unique_devices.iterrows():
             # if plot_count >= 20:  # Limit to prevent overcrowding
             #    break
 
@@ -600,7 +600,7 @@ class JVCurvePlotsMixin:
         pce_mean = jvc_data["PCE(%)"].mean()  # noqa: F841
 
         plot_count = 0
-        for idx, device_row in unique_devices.iterrows():
+        for _idx, device_row in unique_devices.iterrows():
             sample = device_row["sample"]
             cell = device_row["cell"]
 
@@ -739,7 +739,7 @@ class JVCurvePlotsMixin:
         pce_mean = jvc_data["PCE(%)"].mean()  # noqa: F841
 
         plot_count = 0
-        for idx, device_row in unique_devices.iterrows():
+        for _idx, device_row in unique_devices.iterrows():
             sample = device_row["sample"]
             cell = device_row["cell"]
 
@@ -914,24 +914,19 @@ class JVCurvePlotsMixin:
                         current_measurements.append(measurement_info)
 
                 # Create measurement pairs by matching direction, and status
-                measurement_pairs = []
-                for v_measurement in voltage_measurements:
-                    for c_measurement in current_measurements:
-                        if (
-                            v_measurement["direction"] == c_measurement["direction"]
-                            and
-                            # v_measurement['illumination'] == c_measurement['illumination'] and
-                            v_measurement["status"] == c_measurement["status"]
-                        ):
-                            measurement_pairs.append(
-                                {
-                                    "voltage": v_measurement["data"],
-                                    "current": c_measurement["data"],
-                                    "direction": v_measurement["direction"],
-                                    #'illumination': v_measurement['illumination'],
-                                    "status": v_measurement["status"],
-                                }
-                            )
+                # (illumination is not matched: the old commented-out check is dropped)
+                measurement_pairs = [
+                    {
+                        "voltage": v_measurement["data"],
+                        "current": c_measurement["data"],
+                        "direction": v_measurement["direction"],
+                        "status": v_measurement["status"],
+                    }
+                    for v_measurement in voltage_measurements
+                    for c_measurement in current_measurements
+                    if v_measurement["direction"] == c_measurement["direction"]
+                    and v_measurement["status"] == c_measurement["status"]
+                ]
 
                 # Plot all measurement pairs with proper coloring like best device plot
                 for pair_idx, pair in enumerate(measurement_pairs):
@@ -1115,25 +1110,20 @@ class JVCurvePlotsMixin:
                         current_measurements.append(measurement_info)
 
                 # Create measurement pairs by matching direction, and status
-                measurement_pairs = []
-                for v_measurement in voltage_measurements:
-                    for c_measurement in current_measurements:
-                        if (
-                            v_measurement["direction"] == c_measurement["direction"]
-                            and
-                            # v_measurement['illumination'] == c_measurement['illumination'] and
-                            v_measurement["status"] == c_measurement["status"]
-                        ):
-                            measurement_pairs.append(
-                                {
-                                    "voltage": v_measurement["data"],
-                                    "current": c_measurement["data"],
-                                    "direction": v_measurement["direction"],
-                                    #'illumination': v_measurement['illumination'],
-                                    "status": v_measurement["status"],
-                                    "cell": cell,
-                                }
-                            )
+                # (illumination is not matched: the old commented-out check is dropped)
+                measurement_pairs = [
+                    {
+                        "voltage": v_measurement["data"],
+                        "current": c_measurement["data"],
+                        "direction": v_measurement["direction"],
+                        "status": v_measurement["status"],
+                        "cell": cell,
+                    }
+                    for v_measurement in voltage_measurements
+                    for c_measurement in current_measurements
+                    if v_measurement["direction"] == c_measurement["direction"]
+                    and v_measurement["status"] == c_measurement["status"]
+                ]
 
                 # Plot all measurement pairs for this cell
                 for pair in measurement_pairs:
@@ -1254,7 +1244,7 @@ class JVCurvePlotsMixin:
 
         for direction, v_list in voltage_meas.items():
             c_list = current_meas.get(direction, [])
-            for v_vals, c_vals in zip(v_list, c_list):
+            for v_vals, c_vals in zip(v_list, c_list, strict=False):
                 if flip_current:
                     c_vals = [-v for v in c_vals]
                 if not v_vals or not c_vals:

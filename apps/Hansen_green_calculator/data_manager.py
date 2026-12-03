@@ -67,6 +67,7 @@ class SolventDataManager:
         except FileNotFoundError:
             return False, f"File not found: {self.csv_path}"
         except Exception as exc:
+            logger.debug("Reading the solvent table failed", exc_info=True)
             return False, str(exc)
 
     # ------------------------------------------------------------------
@@ -137,6 +138,7 @@ class InkDataManager:
             self._loaded = True
             return True, f"Loaded {len(self.data)} ink data points."
         except Exception as exc:
+            logger.debug("Reading the ink data failed", exc_info=True)
             return False, str(exc)
 
     @property
@@ -208,6 +210,7 @@ class PerovskiteDataManager:
                 setattr(self, attr, raw.reset_index(drop=True))
                 msgs.append(f"{sheet}: {len(raw)} rows")
             except Exception as exc:
+                logger.debug("Reading a workbook sheet failed", exc_info=True)
                 msgs.append(f"{sheet}: failed ({exc})")
         self._loaded = not (self.sheet2.empty and self.sheet3.empty)
         return self._loaded, "  |  ".join(msgs)
@@ -271,6 +274,7 @@ def find_optimal_blend(
         bH = np.dot(result.x, H_vals)
         return result.x, float(result.fun), [bD, bP, bH]
     except Exception:
+        logger.warning("Blend optimisation failed; using an equal mix", exc_info=True)
         eq = np.ones(n) / n
         bD, bP, bH = np.dot(eq, D_vals), np.dot(eq, P_vals), np.dot(eq, H_vals)
         dist = objective(eq)

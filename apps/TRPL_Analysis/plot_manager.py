@@ -92,7 +92,7 @@ class TRPLPlotManager:
     ) -> go.Figure:
         """Plot tau_diff vs time for each sample."""
         fig = go.Figure()
-        for tau, t, lbl in zip(tau_diff_list, time_list, labels):
+        for tau, t, lbl in zip(tau_diff_list, time_list, labels, strict=False):
             fig.add_trace(
                 go.Scatter(
                     x=t[: len(tau)] * 1e9,
@@ -119,7 +119,7 @@ class TRPLPlotManager:
     ) -> go.Figure:
         """Plot tau_diff vs carrier density (both log axes)."""
         fig = go.Figure()
-        for tau, n, lbl in zip(tau_diff_list, density_list, labels):
+        for tau, n, lbl in zip(tau_diff_list, density_list, labels, strict=False):
             fig.add_trace(
                 go.Scatter(
                     x=n[1:],

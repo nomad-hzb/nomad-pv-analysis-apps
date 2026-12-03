@@ -8,6 +8,7 @@ import logging
 import os
 import zipfile
 from datetime import datetime
+from typing import ClassVar
 
 import ipywidgets as widgets
 import numpy as np
@@ -40,8 +41,8 @@ def _show_figure(holder: list, figures) -> None:
     for old in holder:
         try:
             old.close()
-        except Exception:  # noqa: BLE001 - freeing memory must never break the plot
-            pass
+        except Exception:  # freeing memory must never break the plot
+            logger.debug("Closing an old plot widget failed", exc_info=True)
     holder.clear()
     for fig in figures:
         widget = go.FigureWidget(fig)
@@ -1317,7 +1318,7 @@ class GUIComponents:
 
     # Ordered, user-facing labels for each stage _create_download_package goes
     # through - drives both the progress bar's length and its status prints.
-    _DOWNLOAD_STAGES = [
+    _DOWNLOAD_STAGES: ClassVar = [
         "Writing raw curve data",
         "Writing fitted curve data",
         "Writing fit results",
@@ -1476,7 +1477,8 @@ class GUIComponents:
                     ].values
 
                     max_length = max(max_length, len(sample_data))
-            except:  # noqa: E722
+            except Exception:
+                logger.debug("Sample skipped when sizing the export", exc_info=True)
                 continue
 
         # Pad all arrays to the same length

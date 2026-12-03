@@ -663,7 +663,7 @@ class ProgressBarWidget(widgets.VBox):
         self.label.value = f"{filled} / {total} fields"
         band = progress_band(filled, total)
         self.bar.bar_style = _PROGRESS_BAR_STYLE_BY_BAND[band]
-        phrase = random.choice(_PROGRESS_MESSAGES[band])
+        phrase = random.choice(_PROGRESS_MESSAGES[band])  # noqa: S311 - a cosmetic message
         self.message.value = f"<i style='color:#7f8c8d;'>{phrase}</i>"
 
 

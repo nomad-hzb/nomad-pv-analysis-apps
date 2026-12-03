@@ -4,6 +4,8 @@ Consolidated visualization module
 Contains Plotly figure creation and plot management
 """
 
+import logging
+
 import config
 import numpy as np
 import plotly.graph_objects as go
@@ -12,6 +14,8 @@ from packaging import version
 from plotly.subplots import make_subplots
 from utils import debug_print
 
+logger = logging.getLogger(__name__)
+
 
 def _close_widget(widget):
     """Free a FigureWidget that is being replaced: clear_output only hides a widget, it stays
@@ -19,8 +23,8 @@ def _close_widget(widget):
     if widget is not None:
         try:
             widget.close()
-        except Exception:  # noqa: BLE001 - freeing memory must never break the plot
-            pass
+        except Exception:  # freeing memory must never break the plot
+            logger.debug("Closing an old plot widget failed", exc_info=True)
 
 
 class Plotter:

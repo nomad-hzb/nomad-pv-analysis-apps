@@ -47,7 +47,7 @@ def _catalog_lock(catalog_path, timeout=10.0):
                     os.remove(lock_path)  # stale
                 except OSError:
                     pass
-                raise TimeoutError("the catalog is locked by another session")
+                raise TimeoutError("the catalog is locked by another session") from None
             time.sleep(0.05)
     try:
         yield

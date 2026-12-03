@@ -127,7 +127,9 @@ class TestCleanedLayer:
             cleaned={(sample_id, curve_id): cleaned_power},
         )
         after = dm.get_selected_curve_data(dm.curves, dm.sample_ids, [sample_id], "voltage")
-        assert all(np.array_equal(b["data"], a["data"]) for b, a in zip(before, after))
+        assert all(
+            np.array_equal(b["data"], a["data"]) for b, a in zip(before, after, strict=False)
+        )
 
     def test_mask_removed_points_keeps_points_that_were_already_nan(self):
         from data_manager import mask_removed_points

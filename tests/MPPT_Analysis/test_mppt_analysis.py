@@ -4,6 +4,7 @@ Tests for MPPT_Analysis — data_manager and plot_manager.
 
 import json
 from pathlib import Path
+from typing import ClassVar
 
 import fitting_tools
 import numpy as np
@@ -363,7 +364,16 @@ class TestModelListProducesFullMetricSet:
     """Every model (direct product feedback on issue #26) computes the same
     full set of figures of merit, not a hand-picked subset per model."""
 
-    _REQUIRED_COLUMNS = {"R2", "T80", "T95", "Ts80", "Ts95", "tS", "PCE_after_1000_h", "LEY"}
+    _REQUIRED_COLUMNS: ClassVar = {
+        "R2",
+        "T80",
+        "T95",
+        "Ts80",
+        "Ts95",
+        "tS",
+        "PCE_after_1000_h",
+        "LEY",
+    }
 
     @pytest.mark.parametrize("model", fitting_tools.available_fit_model_list, ids=lambda m: m.name)
     def test_columns_include_full_metric_set(self, model):
@@ -549,7 +559,7 @@ def test_every_model_reports_the_same_lifetime_energy_in_kwh_per_m2():
     values = {}
     for model in fitting_tools.available_fit_model_list:
         result, _, _ = model.parfunc(y, _T)
-        row = dict(zip(model.columns, [float(getattr(v, "n", v)) for v in result]))
+        row = dict(zip(model.columns, [float(getattr(v, "n", v)) for v in result], strict=False))
         assert np.isfinite(row["LEY"]), model.name
         values[model.name] = row["LEY"]
     reference = np.mean(list(values.values()))
@@ -602,11 +612,11 @@ def test_logistic_ley_survives_a_huge_rate_constant():
 def test_stabilization_time_is_never_beyond_the_measurement():
     biexp = next(m for m in fitting_tools.available_fit_model_list if m.name == "Biexponential")
     result, _, _ = biexp.parfunc(_TRUE.copy(), _T)
-    row = dict(zip(biexp.columns, [float(getattr(v, "n", v)) for v in result]))
+    row = dict(zip(biexp.columns, [float(getattr(v, "n", v)) for v in result], strict=False))
     assert np.isnan(row["tS"]) or row["tS"] <= _T[-1]  # was 1350 h on 100 h of data
     logistic = next(m for m in fitting_tools.available_fit_model_list if "Logistic" in m.name)
     result, _, _ = logistic.parfunc(_TRUE.copy(), _T)
-    row = dict(zip(logistic.columns, [float(getattr(v, "n", v)) for v in result]))
+    row = dict(zip(logistic.columns, [float(getattr(v, "n", v)) for v in result], strict=False))
     assert row["tS"] <= _T[-1]  # was 10x the measurement length (1000 h)
 
 

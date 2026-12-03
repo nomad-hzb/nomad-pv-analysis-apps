@@ -212,11 +212,11 @@ class AbsPlDataManager:
         """Return spectral data columns that have at least some non-null data."""
         if not self.is_loaded:
             return []
-        result = []
-        for col in ["luminescence_flux_density", "raw_spectrum_counts"]:
-            if col in self.data.columns and self.data[col].notna().any():
-                result.append(col)
-        return result
+        return [
+            col
+            for col in ["luminescence_flux_density", "raw_spectrum_counts"]
+            if col in self.data.columns and self.data[col].notna().any()
+        ]
 
     # ------------------------------------------------------------------
     # Export

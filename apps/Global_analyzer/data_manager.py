@@ -21,7 +21,7 @@ Author: HySprint Team
 import io
 import logging
 import operator
-from typing import Dict, List, Optional, Tuple
+from typing import ClassVar, Dict, List, Optional, Tuple
 
 import pandas as pd
 from data_loader import HySprintDataLoader
@@ -531,7 +531,7 @@ class DataManager:
     """Manages data loading, merging, and parameter summary generation."""
 
     # Common columns that appear across all data types
-    COMMON_COLUMNS = [
+    COMMON_COLUMNS: ClassVar = [
         "sample_id",
         "variation",
         "name",
@@ -707,7 +707,7 @@ class DataManager:
                         metadata_df["batch"] = metadata_df["sample_id"].apply(self.batch_for_sample)
                         self.current_metadata[measurement_type] = metadata_df
             except Exception:
-                pass
+                logger.debug("Batch column not added to the metadata", exc_info=True)
 
         logger.debug("Metadata loaded. Results will be loaded on-demand (lazy loading).")
         # Note: Results are now loaded via get_measurement_data() when actually needed
@@ -1104,10 +1104,10 @@ class DataManager:
                 if group_by_subbatch:
                     # Extract subbatch for both dataframes
                     merged_data["_subbatch"], merged_data["_valid"] = zip(
-                        *merged_data["sample_id"].apply(self.extract_subbatch)
+                        *merged_data["sample_id"].apply(self.extract_subbatch), strict=False
                     )
                     df["_subbatch"], df["_valid"] = zip(
-                        *df["sample_id"].apply(self.extract_subbatch)
+                        *df["sample_id"].apply(self.extract_subbatch), strict=False
                     )
 
                     # Track invalid samples
@@ -1290,10 +1290,12 @@ class DataManager:
             # Collect metadata parameters
             # Don't pre-filter by COMMON_COLUMNS - let the blacklist handle it
 
-            for measurement_type, metadata_df in data_dict.items():
-                for col in metadata_df.columns:
-                    if not col.endswith(("_jv", "_eqe", "_mpp")):
-                        params.append(col)
+            params.extend(
+                col
+                for metadata_df in data_dict.values()
+                for col in metadata_df.columns
+                if not col.endswith(("_jv", "_eqe", "_mpp"))
+            )
 
         # Apply blacklist filtering
         logger.debug(
@@ -1476,6 +1478,7 @@ class DataManager:
                     }
                 )
             except Exception:
+                logger.debug("Parameter %s skipped in the variation scan", col, exc_info=True)
                 continue
 
         if not source_params:

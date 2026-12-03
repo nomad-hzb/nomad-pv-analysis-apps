@@ -14,6 +14,8 @@ from collections import defaultdict
 from io import BytesIO
 from zipfile import ZipFile
 
+logger = logging.getLogger(__name__)
+
 try:
     from hysprint_utils.config import API_ENDPOINT, URL_BASE
 except ImportError:
@@ -26,10 +28,10 @@ try:
     from hysprint_utils.access_token import get_token as _get_token
 
     TOKEN = _get_token(URL_API)
-except Exception:
+except Exception as exc:
+    logger.warning("Token lookup failed (%s); using NOMAD_CLIENT_ACCESS_TOKEN", type(exc).__name__)
     TOKEN = os.environ.get("NOMAD_CLIENT_ACCESS_TOKEN", "")
 
-logger = logging.getLogger(__name__)
 
 # ---------------------------------------------------------------------------
 # Constants
@@ -143,7 +145,7 @@ def type_from_filename(file_name, measurement_types=None):
     tokens = [t for t in _TYPE_TOKEN_SPLIT.split(base) if t]
     for index, token in enumerate(tokens):
         candidates = {token, re.sub(r"\d+$", "", token)}
-        if token == "he" and index + 1 < len(tokens):
+        if token == "he" and index + 1 < len(tokens):  # noqa: S105 - a name token, not a secret
             candidates.add(f"he-{re.sub(chr(92) + 'd+$', '', tokens[index + 1])}")
         for mtype in types:
             if mtype in candidates:

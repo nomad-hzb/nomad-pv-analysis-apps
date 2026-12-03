@@ -36,7 +36,7 @@ def find_pairs(folder: Path) -> list[tuple[Path, Path]]:
     """(clean, measured) pairs: consecutive files showing the same field of view."""
     files = sorted(folder.glob("*.tif"))
     pairs = []
-    for a, b in zip(files, files[1:]):
+    for a, b in zip(files, files[1:], strict=False):
         x, y = gc.load_sem_tiff(a).image, gc.load_sem_tiff(b).image
         if x.shape == y.shape and (np.abs(x.astype(int) - y.astype(int)) < 3).mean() > 0.9:
             # the measured one has more pure-white pixels (bars, label text)
