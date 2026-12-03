@@ -803,3 +803,27 @@ def test_the_message_widget_sits_under_the_buttons():
     assert isinstance(box, widgets.VBox)
     assert box.children[1] is gui.generation_message
     assert gui.generate_button in box.children[0].children
+
+
+def test_distance_metrics_use_the_defined_range_not_the_data_range():
+    """A design squeezed into 100-120 of a 100-200 range must score lower than the same
+    design spread over the whole range (both used to look identical after min-max scaling)."""
+    se = SamplingEngine()
+    variables = [_continuous("x", 100.0, 200.0), _continuous("y", 100.0, 200.0)]
+    corner = pd.DataFrame({"x": [100, 120, 100, 120], "y": [100, 100, 120, 120]})
+    full = pd.DataFrame({"x": [100, 200, 100, 200], "y": [100, 100, 200, 200]})
+    squeezed = se.calculate_quality_metrics(corner, variables)
+    spread = se.calculate_quality_metrics(full, variables)
+    assert squeezed["min_distance"] == pytest.approx(0.2)
+    assert spread["min_distance"] == pytest.approx(1.0)
+    assert squeezed["star_discrepancy"] > spread["star_discrepancy"]
+
+
+def test_grid_keeps_every_discrete_level_and_has_no_duplicate_points():
+    variables = [_discrete("d", 1.0, 5.0, 1.0), _categorical("c", ["A", "B"])]
+    design = SamplingEngine().generate_samples(variables, "Uniform Grid Sampling", 10)
+    full = SamplingEngine().generate_samples(variables, "Uniform Grid Sampling", 100)
+    assert not design.duplicated().any()
+    assert not full.duplicated().any()
+    assert set(full["d"]) == {1.0, 2.0, 3.0, 4.0, 5.0}
+    assert set(full["c"]) == {"A", "B"}
