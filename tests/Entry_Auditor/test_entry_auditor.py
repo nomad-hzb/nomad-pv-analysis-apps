@@ -68,10 +68,21 @@ def test_flatten_nested_dict_produces_dot_path_keys():
     assert out == {"annealing.atmosphere": "N2"}
 
 
-def test_flatten_list_of_dicts_keeps_shared_prefix():
+def test_flatten_numbers_a_one_item_list_too():
     out: dict = {}
     dm._flatten({"layer": [{"layer_type": "ETL"}]}, "", out)
-    assert out == {"layer.layer_type": "ETL"}
+    assert out == {"layer.1.layer_type": "ETL"}
+
+
+def test_the_first_solvent_has_one_path_whether_there_are_one_or_two():
+    """Audit M1: a one-solvent and a two-solvent entry put their first solvent in the same
+    column, so DMF vs dmf between them is compared."""
+    one: dict = {}
+    two: dict = {}
+    dm._flatten({"solvent": [{"name": "DMF"}]}, "", one)
+    dm._flatten({"solvent": [{"name": "dmf"}, {"name": "DMSO"}]}, "", two)
+    assert one.keys() <= two.keys()
+    assert (one["solvent.1.name"], two["solvent.1.name"]) == ("DMF", "dmf")
 
 
 def test_flatten_skips_blank_none_and_bool_leaves_but_keeps_numbers():
@@ -84,7 +95,7 @@ def test_flatten_keeps_a_varying_solute_concentration():
     out: dict = {}
     data = {"solution": [{"solution_details": {"solute": [{"concentration_mol": 1.42}]}}]}
     dm._flatten(data, "", out)
-    assert out == {"solution.solution_details.solute.concentration_mol": "1.42"}
+    assert out == {"solution.1.solution_details.solute.1.concentration_mol": "1.42"}
 
 
 def test_modify_file_field_writes_a_number_back_as_a_number():
@@ -638,7 +649,7 @@ def _flat(text, mainfile="e.archive.json"):
 def test_correction_changes_only_the_audited_path_not_every_same_leaf_name():
     """Reproduces C1: three fields share the leaf name 'name' (and two the value DMF)."""
     text = json.dumps(_MULTI)
-    column = "solution.solvent.1.chemical_2.name"
+    column = "solution.1.solvent.1.chemical_2.name"
     assert _flat(text)[column] == "DMF"
 
     modified, count = dm.modify_file_field(text, "e.archive.json", column, "DMF", "N,N-DMF")
@@ -646,30 +657,30 @@ def test_correction_changes_only_the_audited_path_not_every_same_leaf_name():
     assert count == 1
     flat = _flat(modified)
     assert flat[column] == "N,N-DMF"
-    assert flat["solution.solvent.2.chemical_2.name"] == "DMSO"
-    assert flat["solution.solute.chemical_2.name"] == "DMF"  # same value, other field
+    assert flat["solution.1.solvent.2.chemical_2.name"] == "DMSO"
+    assert flat["solution.1.solute.1.chemical_2.name"] == "DMF"  # same value, other field
     assert flat["name"] == "DMF"  # the entry's own name
 
 
 def test_correction_follows_single_item_lists_and_numbered_lists():
     text = json.dumps(_MULTI)
     modified, count = dm.modify_file_field(
-        text, "e.archive.json", "solution.solute.chemical_2.name", "DMF", "X"
+        text, "e.archive.json", "solution.1.solute.1.chemical_2.name", "DMF", "X"
     )
-    assert count == 1 and _flat(modified)["solution.solute.chemical_2.name"] == "X"
+    assert count == 1 and _flat(modified)["solution.1.solute.1.chemical_2.name"] == "X"
     modified, count = dm.modify_file_field(
-        text, "e.archive.json", "solution.solvent.2.chemical_2.name", "DMSO", "Y"
+        text, "e.archive.json", "solution.1.solvent.2.chemical_2.name", "DMSO", "Y"
     )
-    assert count == 1 and _flat(modified)["solution.solvent.2.chemical_2.name"] == "Y"
+    assert count == 1 and _flat(modified)["solution.1.solvent.2.chemical_2.name"] == "Y"
 
 
 def test_correction_refuses_a_path_that_is_missing_or_holds_another_value():
     text = json.dumps(_MULTI)
     for column, old in (
-        ("solution.solvent.3.chemical_2.name", "DMF"),  # no third solvent
-        ("solution.solvent.2.chemical_2.name", "DMF"),  # holds DMSO
+        ("solution.1.solvent.3.chemical_2.name", "DMF"),  # no third solvent
+        ("solution.1.solvent.2.chemical_2.name", "DMF"),  # holds DMSO
         ("name.extra", "DMF"),  # beyond a leaf
-        ("solution.solvent", "DMF"),  # not a leaf
+        ("solution.1.solvent", "DMF"),  # not a leaf
     ):
         modified, count = dm.modify_file_field(text, "e.archive.json", column, old, "X")
         assert count == 0 and modified == text, column
@@ -997,15 +1008,16 @@ def test_correction_works_on_a_file_with_the_data_wrapper():
 def test_wrapped_file_numbered_lists_and_read_back():
     text = json.dumps(_wrapped_archive())
     modified, count = dm.modify_file_field(
-        text, "e.archive.json", "solution.solvent.2.name", "DMSO", "N,N-DMF"
+        text, "e.archive.json", "solution.1.solvent.2.name", "DMSO", "N,N-DMF"
     )
     assert count == 1
     assert (
-        dm.get_value_at_flat_path(modified, "e.archive.json", "solution.solvent.2.name")
+        dm.get_value_at_flat_path(modified, "e.archive.json", "solution.1.solvent.2.name")
         == "N,N-DMF"
     )
-    assert dm.get_value_at_flat_path(modified, "e.archive.json", "solution.solvent.1.name") == "DMF"
-    assert dm.get_value_at_flat_path(modified, "e.archive.json", "samples.lab_id") == "S1"
+    first = dm.get_value_at_flat_path(modified, "e.archive.json", "solution.1.solvent.1.name")
+    assert first == "DMF"
+    assert dm.get_value_at_flat_path(modified, "e.archive.json", "samples.1.lab_id") == "S1"
 
 
 def test_wrapped_yaml_file():
@@ -1054,7 +1066,7 @@ def test_load_generic_data_keeps_a_field_that_only_some_entries_have(monkeypatch
 
     df = dm.load_generic_data("http://x/api/v1", "t", ["s1"], "HySprint_SpinCoating")
 
-    column = "solution.solution_details.solute.2.concentration_mol"
+    column = "solution.1.solution_details.solute.2.concentration_mol"
     assert column in get_string_columns(df)
     assert df[column].dropna().tolist() == ["0.2"]
 
