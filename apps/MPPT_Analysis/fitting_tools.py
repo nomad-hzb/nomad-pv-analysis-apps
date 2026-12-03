@@ -5,7 +5,7 @@ import numpy as np
 import pandas as pd
 from scipy.integrate import quad
 from scipy.optimize import brentq
-from scipy.special import erfc
+from scipy.special import erfc, expit
 
 
 # class to store information about a model and results obtained with it
@@ -48,7 +48,8 @@ def biexponential_decay(t, a1, b1, a2, b2):
 
 
 def logistic_plus_exp(t, A, tau, L, k, x0):
-    return A * np.exp(-t / tau) + L / (1 + np.exp(-k * (t - x0)))
+    # L * expit(z) is L / (1 + exp(-z)) without the overflow warning for large -z
+    return A * np.exp(-t / tau) + L * expit(k * (t - x0))
 
 
 def stretched_exponential(t, A, tau, beta):

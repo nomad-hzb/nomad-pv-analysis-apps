@@ -423,7 +423,6 @@ class MinimalistExperimentBuilder:
                 margin="1px 0",
                 padding="5px",
                 border="1px solid #e0e0e0",
-                border_radius="4px 4px 0 0" if checkbox_controls else "4px",
                 align_items="center",
             ),
         )
@@ -443,7 +442,6 @@ class MinimalistExperimentBuilder:
                     padding="5px",
                     border="1px solid #e0e0e0",
                     border_top="none",
-                    border_radius="0 0 4px 4px",
                     align_items="center",
                 ),
             )

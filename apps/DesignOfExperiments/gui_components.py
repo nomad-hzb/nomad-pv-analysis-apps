@@ -396,7 +396,7 @@ class GUIComponents:
         variable_scroll = widgets.Box(
             children=[self.variable_list],
             layout=widgets.Layout(
-                max_height="320px", overflow_y="auto", border="1px solid #eeeeee", padding="4px"
+                max_height="320px", overflow="auto", border="1px solid #eeeeee", padding="4px"
             ),
         )
 
@@ -619,7 +619,7 @@ class GUIComponents:
         return widgets.Box(
             children=[self.metrics_display],
             layout=widgets.Layout(
-                height="180px", overflow_y="scroll", border="1px solid #ddd", padding="8px"
+                height="180px", overflow="auto", border="1px solid #ddd", padding="8px"
             ),
         )
 
@@ -629,7 +629,7 @@ class GUIComponents:
         return widgets.Box(
             children=[self.summary_display],
             layout=widgets.Layout(
-                height="200px", overflow_y="scroll", border="1px solid #ddd", padding="8px"
+                height="200px", overflow="auto", border="1px solid #ddd", padding="8px"
             ),
         )
 
@@ -755,6 +755,7 @@ class GUIComponents:
                 str(variable.min_value) if variable and variable.min_value is not None else "1.0"
             ),
             placeholder="Min",
+            continuous_update=False,  # value changes on Enter or leaving the field
             layout=widgets.Layout(width="80px"),
         )
 
@@ -763,6 +764,7 @@ class GUIComponents:
                 str(variable.max_value) if variable and variable.max_value is not None else "10.0"
             ),
             placeholder="Max",
+            continuous_update=False,  # value changes on Enter or leaving the field
             layout=widgets.Layout(width="80px"),
         )
 
@@ -771,12 +773,13 @@ class GUIComponents:
                 str(variable.step_size) if variable and variable.step_size is not None else "1.0"
             ),
             placeholder="Step",
+            continuous_update=False,  # value changes on Enter or leaving the field
             layout=widgets.Layout(width="80px"),
         )
 
         # Add validation handlers that trigger on Enter or when losing focus
         def create_validator(widget, default_val):
-            def on_submit(sender):
+            def on_submit(_change):
                 parsed_val = self._parse_float(widget.value)
                 if parsed_val is None:
                     widget.layout.border = "2px solid #c0392b"  # keep the text, mark the typo
@@ -786,10 +789,10 @@ class GUIComponents:
 
             return on_submit
 
-        # Connect validators to submit events (Enter key)
-        min_input.on_submit(create_validator(min_input, 1.0))
-        max_input.on_submit(create_validator(max_input, 10.0))
-        step_input.on_submit(create_validator(step_input, 1.0))
+        # Validate on Enter or leaving the field (Text.on_submit is deprecated)
+        min_input.observe(create_validator(min_input, 1.0), names="value")
+        max_input.observe(create_validator(max_input, 10.0), names="value")
+        step_input.observe(create_validator(step_input, 1.0), names="value")
 
         log_input = widgets.Checkbox(
             value=bool(variable and variable.log_scale),
