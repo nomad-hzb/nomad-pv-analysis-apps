@@ -12,6 +12,7 @@ import plotly.express as px
 import plotly.graph_objects as go
 from data_manager import Variable, VariableType
 from plotly.subplots import make_subplots
+from sampling_algorithms import design_space
 from scipy.spatial.distance import pdist
 from utils import ValidationUtils
 
@@ -532,33 +533,12 @@ class PlotManager:
     def _convert_to_numeric_for_quality(
         self, data: pd.DataFrame, variables: List[Variable]
     ) -> np.ndarray:
-        """Convert data to numeric format for quality calculations."""
-        if data.empty:
+        """The same points as the quality metrics use (design_space: scaled by each
+        variable's defined range, categories one-hot), so the plot and the numbers agree."""
+        present = [var for var in variables if var.name in data.columns]
+        if data.empty or not present:
             return np.array([])
-
-        numeric_data = np.zeros((len(data), len(variables)))
-
-        for i, var in enumerate(variables):
-            if var.name not in data.columns:
-                continue
-
-            col_data = data[var.name]
-
-            if var.type == VariableType.CATEGORICAL:
-                # Convert categories to numeric codes
-                unique_vals = col_data.unique()
-                val_to_num = {val: j for j, val in enumerate(unique_vals)}
-                numeric_data[:, i] = [val_to_num[val] for val in col_data]
-            else:
-                numeric_data[:, i] = pd.to_numeric(col_data, errors="coerce")
-
-        # Normalize to [0, 1] for consistent calculations
-        for i in range(numeric_data.shape[1]):
-            col_min, col_max = numeric_data[:, i].min(), numeric_data[:, i].max()
-            if col_max > col_min:
-                numeric_data[:, i] = (numeric_data[:, i] - col_min) / (col_max - col_min)
-
-        return numeric_data
+        return design_space(data, present)
 
     def _calculate_pairwise_distances(self, points: np.ndarray) -> np.ndarray:
         """Calculate all pairwise distances between points."""
