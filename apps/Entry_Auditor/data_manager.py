@@ -9,7 +9,6 @@ import logging
 import posixpath
 import re
 import time
-from collections import Counter
 from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
@@ -21,7 +20,7 @@ import requests
 import yaml
 from pydantic import BaseModel
 
-from hysprint_utils.api_calls import get_sample_entry_links, query_all
+from hysprint_utils.api_calls import get_ids_per_batch, get_sample_entry_links, query_all
 from hysprint_utils.config import ENTRY_TYPES
 from hysprint_utils.consistency import (
     DEFAULT_EXCLUDE_COLUMNS,
@@ -112,33 +111,12 @@ _NOISE_COLUMN_PATTERNS = (
 
 
 def get_ids_in_batch_tolerant(url: str, token: str, batch_ids: list[str]) -> list[str]:
-    """Like hysprint_utils.api_calls.get_ids_in_batch, but an audit tool also reports
-    duplicate batch lab_ids (duplicate/legacy batch names) by name and returns each
-    sample once. Logs duplicates instead of raising."""
+    """Each sample of the batches once. The shared get_ids_per_batch now tolerates duplicate
+    batch names (warned by name) and entities without a lab_id itself."""
     if not batch_ids:
         return []
-    query: dict[str, Any] = {
-        "required": {"data": "*"},
-        "owner": "visible",
-        "query": {"results.eln.lab_ids:any": batch_ids, "entry_type": ENTRY_TYPES["batch"]},
-        "pagination": {"page_size": 100},
-    }
-    all_data = query_all(url, token, "entries/archive/query", query)
-
-    found_ids: list[str] = []
-    for entry in all_data:
-        lab_ids = entry["archive"]["data"].get("lab_id", [])
-        found_ids.extend(lab_ids if isinstance(lab_ids, list) else [lab_ids])
-    duplicates = [lab_id for lab_id, count in Counter(found_ids).items() if count > 1]
-    if duplicates:
-        logger.warning("Found %d duplicate batch name(s): %s", len(duplicates), duplicates)
-
-    sample_ids: list[str] = []
-    for entry in all_data:
-        data = entry["archive"]["data"]
-        if "entities" in data:
-            sample_ids.extend(s["lab_id"] for s in data["entities"] if "lab_id" in s)
-    return list(dict.fromkeys(sample_ids))
+    per_batch = get_ids_per_batch(url, token, batch_ids, ENTRY_TYPES["batch"])
+    return list(dict.fromkeys(s for samples in per_batch.values() for s in samples))
 
 
 def get_sample_links_chunked(
