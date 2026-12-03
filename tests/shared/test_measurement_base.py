@@ -114,7 +114,7 @@ def api(monkeypatch):
         return DESCRIPTIONS
 
     monkeypatch.setattr(measurement, "get_ids_in_batch", ids)
-    monkeypatch.setattr(measurement, "get_all_eqe", all_of_type)
+    monkeypatch.setattr(measurement, "get_all_of_type", all_of_type)
     monkeypatch.setattr(measurement, "get_sample_description", desc)
     return calls
 
@@ -137,7 +137,7 @@ def test_no_samples_means_no_further_calls(api):
 
 
 def test_no_data_of_the_type_asks_no_descriptions(api, monkeypatch):
-    monkeypatch.setattr(measurement, "get_all_eqe", lambda *a, **k: {})
+    monkeypatch.setattr(measurement, "get_all_of_type", lambda *a, **k: {})
     manager = Manager("u", "t")
     assert manager.load(["B1"]) is False
     assert not manager.is_loaded

@@ -11,7 +11,7 @@ import pandas as pd
 from pydantic import ValidationError, field_validator
 
 from hysprint_utils.api_calls import (
-    get_all_eqe as _get_all_nmr,
+    get_all_of_type as _get_all_nmr,
 )
 from hysprint_utils.api_calls import (
     get_ids_in_batch,
@@ -85,7 +85,7 @@ class NMRDataManager:
         """Fetch NMR data for the given batch IDs. Returns True on success."""
         sample_ids = get_ids_in_batch(url, token, batch_ids)
         descriptions = get_sample_description(url, token, list(sample_ids))
-        raw = _get_all_nmr(url, token, sample_ids, eqe_type=MEASUREMENT_TYPE)
+        raw = _get_all_nmr(url, token, sample_ids, MEASUREMENT_TYPE)
         if not raw:
             return False
         return self._build_from_raw(raw, descriptions)

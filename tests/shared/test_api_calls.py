@@ -235,6 +235,39 @@ def test_get_ids_in_batch_warns_instead_of_asserting(monkeypatch, caplog):
     assert "asked for 2 batches" in caplog.text
 
 
+def test_get_ids_per_batch_groups_skips_bad_items_and_merges_duplicates(monkeypatch, caplog):
+    from hysprint_utils import api_calls
+
+    entries = [
+        {"archive": {"data": {"lab_id": "B1", "entities": [{"lab_id": "S1"}, {"name": "x"}]}}},
+        {"archive": {"data": {"lab_id": "B2", "entities": [{"lab_id": "S2"}, {"lab_id": "S1"}]}}},
+        {"archive": {"data": {"lab_id": "B2", "entities": [{"lab_id": "S3"}]}}},
+    ]
+    monkeypatch.setattr(api_calls.SESSION, "post", _PagedServer(entries, page_size=2).post)
+    with caplog.at_level("WARNING"):
+        per_batch = api_calls.get_ids_per_batch("https://e.test/api", "tok", ["B1", "B2", "B3"])
+        flat = api_calls.get_ids_in_batch("https://e.test/api", "tok", ["B1", "B2"])
+    assert per_batch == {"B1": ["S1"], "B2": ["S2", "S1", "S3"]}
+    assert flat == ["S1", "S2", "S3"]  # each sample once
+    assert "without a lab_id" in caplog.text
+    assert "B2" in caplog.text and "B3" in caplog.text  # duplicate name, missing batch
+
+
+def test_get_all_of_type_and_its_old_names_query_the_same_way(monkeypatch):
+    from hysprint_utils import api_calls
+
+    seen = []
+    monkeypatch.setattr(
+        api_calls,
+        "get_linked_entries",
+        lambda url, token, ids, query, **kw: seen.append(query["entry_type"]) or [],
+    )
+    api_calls.get_all_of_type("u", "t", ["S1"], "HySprint_trPL")
+    api_calls.get_all_eqe("u", "t", ["S1"], "HySprint_EQE")
+    api_calls.get_all_JV("u", "t", ["S1"], "HySprint_JV")
+    assert seen == ["HySprint_trPL", "HySprint_EQE", "HySprint_JV"]
+
+
 # =============================================================================
 # get_samples_with_substrates (Excel_creator's Prefill from NOMAD)
 # =============================================================================

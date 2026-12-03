@@ -25,7 +25,7 @@ from typing import ClassVar
 
 import pandas as pd
 
-from hysprint_utils.api_calls import get_all_eqe, get_ids_in_batch, get_sample_description
+from hysprint_utils.api_calls import get_all_of_type, get_ids_in_batch, get_sample_description
 from hysprint_utils.table_utils import csv_safe, pivot_by_group
 
 logger = logging.getLogger(__name__)
@@ -63,7 +63,7 @@ class MeasurementDataManager:
         sample_ids = get_ids_in_batch(self.url, self.token, list(batch_ids))
         if not sample_ids:
             return {}, {}
-        raw = get_all_eqe(self.url, self.token, sample_ids, eqe_type=self.MEASUREMENT_TYPE)
+        raw = get_all_of_type(self.url, self.token, sample_ids, self.MEASUREMENT_TYPE)
         if not raw:
             return {}, {}
         return raw, get_sample_description(self.url, self.token, list(raw))
