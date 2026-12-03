@@ -30,6 +30,8 @@ unknown, not zero. Totals that leave out unknown items are shown as a lower boun
 2. **Processes.** One row per batch and process type with the number of steps, the location(s)
    (gloveboxes or tools as typed in NOMAD), the *Process Cost* and the *Equipment Cost*.
    - The process cost is the cost the reference gives for that process type, once per batch.
+   - A process entry that covers samples of several selected batches (one oven run for two
+     batches, or a sub-batch loaded together with its parent) counts for each of those batches.
    - The equipment cost belongs to a location and is counted **once per batch and location**, even
      if several process types ran there (it is shown on the first process row that used the
      location). It is scaled by the location's allocation method: *per batch* (once), *per sample*
