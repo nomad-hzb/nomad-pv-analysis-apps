@@ -33,6 +33,9 @@ out.
    listed first, because that is usually what you look for ("this value is spelled differently
    here"). Fields with the same value everywhere are shown in black. Empty values are shown as
    `-`. *Add NOMAD links* turns each value into a link to the sample in NOMAD.
+   A field is named by its path in the entry; items of a list are numbered from 1, also when
+   the list has only one item, so `solution.1.solvent.1.name` is the first solvent in every
+   entry, whether a solution has one solvent or several.
 4. **Correct values** (below the table, see next section).
 
 ## Corrections

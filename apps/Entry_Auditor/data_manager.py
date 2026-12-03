@@ -180,23 +180,19 @@ def _number_from_text(text: str, like: Any) -> int | float | None:
 
 
 def _flatten(obj: Any, prefix: str, out: dict[str, str]) -> None:
-    """Recursively flattens dicts to dot-path keys and unwraps single-item lists onto
-    the same path (e.g. NOMAD's common "0-or-1 items" repeatable subsections). A list
-    with more than one item (e.g. a solution with two solvents) is numbered 1-based
-    per item instead of sharing one path - matching the "Solvent 1"/"Solvent 2"
-    convention Excel_creator/smart_databaser already use for these same NOMAD list
-    fields - so every item survives as its own column instead of later items silently
-    overwriting earlier ones at an identical key."""
+    """Recursively flattens dicts to dot-path keys. Every list item is numbered 1-based,
+    also in a one-item list, so the same field has the same path in every entry: the
+    first solvent is "solvent.1..." whether the solution has one solvent or two. (One-item
+    lists used to be unwrapped, so the first solvent of a one-solvent entry and of a
+    two-solvent entry landed in different columns and DMF vs dmf between them was never
+    compared.) Numbering matches the "Solvent 1"/"Solvent 2" convention of
+    Excel_creator/smart_databaser."""
     if isinstance(obj, dict):
         for key, value in obj.items():
             _flatten(value, f"{prefix}.{key}" if prefix else key, out)
     elif isinstance(obj, list):
-        if len(obj) <= 1:
-            for item in obj:
-                _flatten(item, prefix, out)
-        else:
-            for index, item in enumerate(obj, start=1):
-                _flatten(item, f"{prefix}.{index}", out)
+        for index, item in enumerate(obj, start=1):
+            _flatten(item, f"{prefix}.{index}", out)
     elif isinstance(obj, str) and obj.strip():
         out[prefix] = obj
     elif _is_number(obj):
@@ -492,13 +488,9 @@ def _set_at_flat_path(
 ) -> tuple[Any, int]:
     """Replace the string (a number is written back as a number) at the flattened path
     `parts` when it equals old_value; returns (obj, n_changed) with n_changed 0 or 1.
-    Mirrors _flatten: a single-item list is
-    transparent (consumes no path part), a longer list consumes its 1-based index."""
+    Mirrors _flatten: every list consumes its 1-based index."""
     if isinstance(obj, list):
-        if len(obj) == 1:
-            obj[0], changed = _set_at_flat_path(obj[0], parts, old_value, new_value)
-            return obj, changed
-        if len(obj) > 1 and parts and parts[0].isdigit():
+        if parts and parts[0].isdigit():
             index = int(parts[0]) - 1
             if 0 <= index < len(obj):
                 obj[index], changed = _set_at_flat_path(obj[index], parts[1:], old_value, new_value)
