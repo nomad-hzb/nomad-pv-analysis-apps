@@ -76,7 +76,9 @@ The tabs are used from left to right.
    - **JV Curve**: Option 1 chooses which curves: all cells, only working cells, rejected cells,
      best device overall / by batch / by variable (together or separate), or separated by cell or
      by substrate. For the best-device choices, Option 2 shows or hides a summary of the
-     parameters.
+     parameters. In every curve plot a reverse scan is a solid line with dots and a forward scan
+     a dashed, lighter line with crosses; all, working and rejected cells draw every measurement
+     (status) of a device, labelled with its status.
    - **Correlation Matrix**: a heatmap or scatter matrix of the parameters, of the filtered data
      or all data.
    - **Bar**: horizontal bars of the share of the samples checked that the filter conditions
