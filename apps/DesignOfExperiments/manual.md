@@ -61,8 +61,10 @@ the number of runs after a design exists) and **Export**.
    the algorithm) appear in the box *About this design*.
 8. **Quality metrics** (bottom of Tab 1), computed on the design points themselves (before
    centre points and replicates are added):
-   - *Minimum Distance* and *Mean Distance* (in the normalised unit hypercube; higher means more
-     spread out), *Distance Uniformity* (lower is more even).
+   - *Minimum Distance* and *Mean Distance* (higher means more spread out) and *Distance
+     Uniformity* (lower is more even). Each variable is scaled to 0 to 1 over its defined range
+     (log scale where set), not over the values the design happens to use, so a design squeezed
+     into part of the range scores lower; two different categories count as 1 apart.
    - *Overall Coverage* and the coverage per variable.
    - *Max Correlation* and *Mean Correlation* between numeric variables (near 0 is ideal).
 
@@ -101,7 +103,7 @@ the number of runs after a design exists) and **Export**.
 | Sobol Sequences | Sensitivity analysis, computer experiments | Very even coverage; sizes that are powers of 2 work best. |
 | Halton Sequences | Optimisation studies | Like Sobol, based on prime numbers; avoids clustering. |
 | Random Sampling | Baseline | No structure; points can cluster, especially for few runs. |
-| Uniform Grid Sampling | Mapping a whole response surface | All combinations at regular steps. If the number of runs is not a full grid, a random subset of the next larger grid is used; the notes say which sizes give a full grid. Grows very fast with more variables. |
+| Uniform Grid Sampling | Mapping a whole response surface | All combinations at regular steps. Every discrete level and category appears once per axis (no repeats). If the number of runs is smaller than the full grid, a random subset is used; the notes give the full grid size. Grows very fast with more variables. |
 | Maximin Distance Design | Expensive experiments | Picks points from a Latin hypercube candidate set that maximise the smallest distance between two points. Categories count as equally different. |
 | Orthogonal Arrays | Screening many factors at few levels | Taguchi-type arrays (L4, L8, L9, L16, L25, L27, ...): every pair of levels of two variables appears equally often. Up to 7 levels; size fixed by the variables and levels. |
 | Definitive Screening Design | Screening up to 24 numeric variables, with curvature | Three levels per variable, about 2 x variables + 1 runs. Numeric variables only. |

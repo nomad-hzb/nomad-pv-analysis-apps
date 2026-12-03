@@ -328,13 +328,17 @@ class UniformGridSampling(SamplingAlgorithm):
             if var.type == VariableType.CONTINUOUS:
                 points = list(_continuous_from_unit(np.linspace(0, 1, samples_per_dim), var))
             elif var.type == VariableType.DISCRETE:
+                # evenly spaced levels without repeats: rounding (not truncating) the indices
+                # keeps both ends and skips no level when there are enough steps (1..5 with 4
+                # steps used to give 1, 2, 3, 5)
                 discrete_values = var.get_discrete_values()
-                indices = np.linspace(0, len(discrete_values) - 1, samples_per_dim).astype(int)
-                points = [discrete_values[i] for i in indices]
+                count = min(samples_per_dim, len(discrete_values))
+                indices = np.round(np.linspace(0, len(discrete_values) - 1, count)).astype(int)
+                points = [discrete_values[i] for i in dict.fromkeys(indices)]
             else:
-                points = (var.categories * (samples_per_dim // len(var.categories) + 1))[
-                    :samples_per_dim
-                ]
+                # every category once: padding the list to samples_per_dim repeated categories
+                # and made duplicate grid points
+                points = list(var.categories)
             grid_points.append(points)
 
         grid = list(itertools.product(*grid_points))
@@ -347,10 +351,10 @@ class UniformGridSampling(SamplingAlgorithm):
             df = df.iloc[np.sort(indices)].reset_index(drop=True)
             add_note(
                 df,
-                f"The full grid has {full} points ({samples_per_dim} per variable); a random "
+                f"The full grid has {full} points "
+                f"({' x '.join(str(len(p)) for p in grid_points)} levels); a random "
                 f"subset of {n_samples} is used, so the result is no longer a regular grid. "
-                f"Use {samples_per_dim**n_dims} samples for the full grid, or "
-                f"{(samples_per_dim - 1) ** n_dims} for a coarser one.",
+                f"Use {full} samples for the full grid.",
             )
         return df
 
@@ -893,7 +897,7 @@ class SamplingEngine:
                 metrics["distance_uniformity"] = float(np.std(distances) / np.mean(distances))
 
             # Discrepancy (simplified calculation)
-            metrics["star_discrepancy"] = self._calculate_star_discrepancy(numeric_data)
+            metrics["star_discrepancy"] = self._calculate_star_discrepancy(data, variables)
 
         return metrics
 
@@ -998,47 +1002,30 @@ class SamplingEngine:
     def _convert_to_numeric_for_metrics(
         self, data: pd.DataFrame, variables: List[Variable]
     ) -> np.ndarray:
-        """Convert data to numeric format for metric calculations."""
-        numeric_data = np.zeros((len(data), len(variables)))
+        """Points for the distance metrics: design_space, i.e. scaled by each variable's
+        defined range (not the data's own min/max, which made a design squeezed into a corner
+        of the range look as spread out as a full-range one), categories one-hot."""
+        present = [var for var in variables if var.name in data.columns]
+        if data.empty or not present:
+            return np.zeros((len(data), 0))
+        return design_space(data, present)
 
-        for i, var in enumerate(variables):
-            if var.name not in data.columns:
-                continue
-
-            col_data = data[var.name]
-
-            if var.type == VariableType.CATEGORICAL:
-                # Convert categories to numeric codes
-                unique_vals = col_data.unique()
-                val_to_num = {val: j for j, val in enumerate(unique_vals)}
-                numeric_data[:, i] = [val_to_num[val] for val in col_data]
-            else:
-                numeric_data[:, i] = pd.to_numeric(col_data, errors="coerce")
-
-        # Normalize to [0, 1] for consistent metrics
-        for i in range(numeric_data.shape[1]):
-            col_min, col_max = numeric_data[:, i].min(), numeric_data[:, i].max()
-            if col_max > col_min:
-                numeric_data[:, i] = (numeric_data[:, i] - col_min) / (col_max - col_min)
-
-        return numeric_data
-
-    def _calculate_star_discrepancy(self, points: np.ndarray) -> float:
-        """Calculate star discrepancy (simplified version)."""
-        if points.size == 0 or len(points) < 2:
+    def _calculate_star_discrepancy(self, data: pd.DataFrame, variables: List[Variable]) -> float:
+        """L2-star discrepancy (scipy.stats.qmc) of the numeric variables, scaled to [0, 1] by
+        their defined range: 0 for a perfectly even spread, larger when points cluster or leave
+        part of the range empty. Categorical variables have no order and are left out."""
+        numeric = [
+            var
+            for var in variables
+            if var.name in data.columns and var.type != VariableType.CATEGORICAL
+        ]
+        if len(data) < 2 or not numeric:
             return 0.0
-
-        n_points, n_dims = points.shape
-
-        # Simplified discrepancy calculation
-        # For each point, calculate the volume of the box from origin
-        volumes = np.prod(points, axis=1)
-        empirical_measure = np.mean(volumes)
-
-        # Theoretical measure for uniform distribution
-        theoretical_measure = 1.0 / (2**n_dims)
-
-        return abs(empirical_measure - theoretical_measure)
+        points = np.clip(design_space(data, numeric), 0.0, 1.0)
+        points = points[~np.isnan(points).any(axis=1)]
+        if len(points) < 2:
+            return 0.0
+        return float(qmc.discrepancy(points, method="L2-star"))
 
     def _calculate_range_coverage(self, data: pd.Series, variable: Variable) -> float:
         """Calculate how well the data covers the variable's range."""
