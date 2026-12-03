@@ -29,10 +29,7 @@ from IPython.display import Javascript, Markdown, clear_output, display
 from plot_manager import plotting_string_action
 from resizable_plot_utility import ResizablePlotManager
 from utils import (
-    CURRENT_DENSITY_FLIP_NOTE,
     dated_filename,
-    flip_current_density_curve_rows,
-    flip_current_density_sign,
     measurement_link_html,
 )
 
@@ -415,8 +412,7 @@ If you tested specific variables or conditions for each sample, please write the
         data = self.data_manager.get_data()
         if data and "jvc" in data:
             self.save_ui.trigger_download(
-                f"# {CURRENT_DENSITY_FLIP_NOTE}\n"
-                + csv_safe(flip_current_density_sign(data["jvc"])).to_csv(index=False),
+                csv_safe(data["jvc"]).to_csv(index=False),
                 dated_filename("jv_full.csv"),
                 "text/plain",
             )
@@ -428,8 +424,7 @@ If you tested specific variables or conditions for each sample, please write the
         data = self.data_manager.get_data()
         if data and "filtered" in data:
             self.save_ui.trigger_download(
-                f"# {CURRENT_DENSITY_FLIP_NOTE}\n"
-                + csv_safe(flip_current_density_sign(data["filtered"])).to_csv(index=False),
+                csv_safe(data["filtered"]).to_csv(index=False),
                 dated_filename("jv_filtered.csv"),
                 "text/plain",
             )
@@ -441,8 +436,7 @@ If you tested specific variables or conditions for each sample, please write the
         data = self.data_manager.get_data()
         if data and "curves" in data:
             self.save_ui.trigger_download(
-                f"# {CURRENT_DENSITY_FLIP_NOTE}\n"
-                + csv_safe(flip_current_density_curve_rows(data["curves"])).to_csv(index=False),
+                csv_safe(data["curves"]).to_csv(index=False),
                 dated_filename("curves_full.csv"),
                 "text/plain",
             )
@@ -454,10 +448,7 @@ If you tested specific variables or conditions for each sample, please write the
         data = self.data_manager.get_data()
         if data and "filtered_curves" in data:
             self.save_ui.trigger_download(
-                f"# {CURRENT_DENSITY_FLIP_NOTE}\n"
-                + csv_safe(flip_current_density_curve_rows(data["filtered_curves"])).to_csv(
-                    index=False
-                ),
+                csv_safe(data["filtered_curves"]).to_csv(index=False),
                 dated_filename("curves_filtered.csv"),
                 "text/plain",
             )
@@ -564,8 +555,12 @@ If you tested specific variables or conditions for each sample, please write the
             clear_output(wait=True)
             self.data_manager.apply_filters([], "Both", None)
             self.last_filter_summary = None
-            total = len(data["jvc"])
-            print("Skipped filters — all %d records passed to plotting." % total)
+            passed = len(data["filtered"])
+            dark = len(data["jvc"]) - passed
+            print(
+                "Skipped filters: %d records passed to plotting%s."
+                % (passed, " (%d dark measurements left out)" % dark if dark else "")
+            )
             self._enable_tab(3)
             self.tabs.selected_index = 3
 
@@ -660,7 +655,6 @@ If you tested specific variables or conditions for each sample, please write the
                 color_scheme=selected_colors,
                 sort_order=self.plot_ui.get_sort_order(),
                 custom_order=self.plot_ui.get_custom_order(),
-                flip_current=self.filter_ui.get_jv_flip_current(),
             )
 
             # Store plot data

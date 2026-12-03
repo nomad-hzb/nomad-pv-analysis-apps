@@ -98,6 +98,20 @@ def test_an_empty_filter_list_applies_no_filter_but_none_means_the_defaults(mana
     assert (len(kept), len(omitted)) == (1, 1)
 
 
+def test_dark_measurements_are_left_out_even_without_filters(manager):
+    jvc, _ = manager._build_from_raw(
+        _raw(cells=("a_Reverse_Light", "a_Reverse_Dark", "b_Reverse_Light")), ["HZB_Batch_1_C-1"]
+    )
+    jvc.loc[2, "status"] = "D1"  # dark by its file name, light by its cell name
+    manager.data["jvc"] = jvc
+    kept, omitted, options = manager.apply_filters([], "Both", None)
+    assert kept["cell"].tolist() == ["a"]
+    assert omitted["filter_reason"].tolist() == ["dark measurement"] * 2
+    assert options == ["dark measurements (2 filtered)"]
+    summary = manager.generate_summary_statistics(jvc)
+    assert summary == manager.generate_summary_statistics(jvc.iloc[[0]])
+
+
 def test_selecting_no_samples_keeps_nothing(manager):
     manager = _filtered_manager(manager)
     kept, omitted, _ = manager.apply_filters([], "Both", [])

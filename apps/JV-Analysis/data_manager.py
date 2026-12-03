@@ -16,11 +16,7 @@ import openpyxl
 import pandas as pd
 from openpyxl.utils.dataframe import dataframe_to_rows
 from pydantic import BaseModel, ValidationError, field_validator
-from utils import (
-    CURRENT_DENSITY_FLIP_NOTE,
-    flip_current_density_sign,
-    save_combined_excel_data,
-)
+from utils import DARK_REASON, dark_mask, save_combined_excel_data
 
 from hysprint_utils.api_calls import (
     get_all_JV,
@@ -550,6 +546,12 @@ class DataManager:
         data["filter_reason"] = ""
         filtering_options = []
 
+        # Dark measurements never enter the statistics, whatever the filters (also on Skip)
+        dark = dark_mask(data)
+        data.loc[dark, "filter_reason"] += f"{DARK_REASON}, "
+        if dark.any():
+            filtering_options.append(f"{DARK_REASON}s ({int(dark.sum())} filtered)")
+
         # Apply sample/cell selection filter if provided
         sample_selection_filtered_count = 0
         if selected_items is not None:
@@ -643,6 +645,8 @@ class DataManager:
         """Generate comprehensive summary statistics"""
         if df is None:
             df = self.data.get("jvc", pd.DataFrame())
+        if not df.empty:
+            df = df[~dark_mask(df)]
 
         if df.empty:
             return "No data available for summary."
@@ -1019,22 +1023,19 @@ def build_analysis_workbook(filtered, omitted, filter_params, plot_selections, f
     """The Excel analysis export: an "All_data" sheet with the filtered rows, a
     "Filter_summary" sheet if filter_results (filter_summary of the last Apply Filter) is
     given, then one sheet (data plus statistics) per variable of every selected boxplot.
-    Jsc/J_mpp are stored negative (the raw JV-curve sign convention) and are exported as
-    magnitudes."""
+    Jsc, J_mpp and P_mpp are exported negative, as the app shows them everywhere."""
     wb = openpyxl.Workbook()
     wb.remove(wb.active)
-    export_data = flip_current_density_sign(filtered)
+    export_data = filtered
 
     main_sheet = wb.create_sheet(title="All_data")
-    main_sheet.append([CURRENT_DENSITY_FLIP_NOTE])
-    main_sheet.append([])
     for r in dataframe_to_rows(export_data, index=True, header=True):
         main_sheet.append(r)
     if filter_results is not None:
         write_filter_summary_sheet(wb, filter_results)
 
     filtered_info = (
-        flip_current_density_sign(omitted) if omitted is not None else pd.DataFrame(),
+        omitted if omitted is not None else pd.DataFrame(),
         filter_params,
     )
     for plot_type, option1, option2, *_ in plot_selections:

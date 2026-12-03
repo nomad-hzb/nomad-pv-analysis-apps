@@ -41,14 +41,16 @@ The tabs are used from left to right.
      *Add Filter* / *Remove Filter* change the rows. *Load Preset* loads the chosen preset:
      *Default* is PCE < 40, FF < 89, FF > 24, Voc < 2, Jsc > -30; *Preset 2* is FF < 15 and
      PCE >= 10.
-   - *Positive current (flips JV to 1st quadrant)* changes the sign of the current in the JV
-     curves and in the downloaded curve data.
    - *Sample Selection* (fold-out): untick samples to leave them out; *Select All* and *Clear
      All* work on all of them (after *Clear All* nothing is plotted until you tick samples
      again); the counts of the selection update as you tick. Samples are kept apart by batch, and
      cells by their full name (C1 and C2 are different cells).
    - *Apply Filter* applies the rows, the direction and the selection. *Skip (no filters)*
      keeps every measurement; removing all rows and clicking *Apply Filter* does the same.
+     Dark measurements are always left out (also with *Skip*), with the reason "dark
+     measurement": a measurement is dark when its cell name says "dark" or the status from its
+     file name is D1, D2, ... They do not enter any plot, statistic, best device or summary,
+     except the omitted plots.
      *Filtering Results* then gives the record counts and lists the samples the conditions
      removed measurements of. Each sample is listed once, under all the conditions its cells
      failed (groups with the most conditions first), with the number of samples in the group
@@ -66,10 +68,8 @@ The tabs are used from left to right.
      group by: Batch, Variable, Sample, Cell, Scan Direction, Status, Status and Variable, Cell
      and Variable. *Split by direction* draws reverse and forward as two boxes side by side in every group. The two combined options
      draw one plot per condition (for example one per variable with L1/L2/L3 inside).
-     Dark measurements (status D...) are left out of the *Status and Variable* and *Cell and
-     Variable* plots. In every boxplot, hovering over a point shows its sample, cell, scan
-     direction, status and variable, and at the bottom its Voc, Jsc, FF and PCE
-     in one line (Jsc as a positive value, as the plots show it).
+     In every boxplot, hovering over a point shows its sample, cell, scan direction, status and
+     variable, and at the bottom its Voc, Jsc, FF and PCE in one line.
    - **Boxplot (omitted)**: the same, built from the rows your filters removed. Titles say
      "(omitted data)".
    - **Histogram**: the distribution of one parameter.
@@ -102,6 +102,13 @@ The tabs are used from left to right.
 
    Each download starts by itself. If one does not, check whether the browser blocks downloads
    from the page.
+
+## Sign convention
+
+Current is always negative: Jsc, J_mpp and P_mpp (NOMAD stores Jsc and J_mpp positive; the app
+flips them on loading), and the JV curves sit in the 4th quadrant. Plots, hover text, the CSV
+files and the Excel summary all use this sign, so a correlation with Jsc has the opposite sign
+of one with its magnitude.
 
 ## Known limits
 
