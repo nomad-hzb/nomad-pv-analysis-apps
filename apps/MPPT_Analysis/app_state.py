@@ -2,6 +2,7 @@
 Application state management for MPPT Analysis App
 """
 
+import numpy as np
 import pandas as pd
 
 
@@ -165,6 +166,20 @@ class AppState:
             for key in dropped:
                 del self.fitted_curves_data[key]
             self._rebuild_fit_results_df()
+
+    def fit_statistics(self):
+        """describe() of the numeric fit results, one block per model: a parameter such as
+        tau means something else in each model, so pooling them mixed different things.
+        Rows are (model, statistic); a parameter the model does not have stays empty."""
+        df = self.fit_results
+        numeric = df.select_dtypes(include=[np.number]).columns
+        if df.empty or len(numeric) == 0:
+            return pd.DataFrame()
+        blocks = {
+            model: group[numeric].dropna(axis=1, how="all").describe()
+            for model, group in df.groupby("model", sort=True)
+        }
+        return pd.concat(blocks, names=["model", "statistic"])
 
     def _rebuild_fit_results_df(self):
         """Recompute self.fit_results from self.fitted_curves_data - the single

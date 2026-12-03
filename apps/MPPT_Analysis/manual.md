@@ -42,7 +42,8 @@ The tabs open one after the other, each after the previous step is done.
      all plots* / *Clean this plot* set the outliers to missing values (the raw data is kept and
      the fits of cleaned measurements are discarded); *Restore raw data* undoes it.
    - *Show all fitting results* lists, per measurement, the model, the fit parameters and the
-     figures of merit; *Statistical Summary* gives their statistics. A measurement that already
+     figures of merit; *Statistical Summary* gives their statistics, separately for each model (a
+     parameter such as tau means something different in each model). A measurement that already
      has a fit or figures of merit in NOMAD is listed with those values and the note "Stored in
      NOMAD" (times converted to hours); a new fit of it shows the new values and a note that NOMAD
      already holds results, so you see an overwrite before you do it. If only the metrics are
@@ -55,8 +56,12 @@ The tabs open one after the other, each after the previous step is done.
    - **Add fit results to NOMAD** is on this tab. It first shows a warning that it will modify
      existing values in the NOMAD database (fit method, the point range used and the computed
      T95, T80, Ts95, Ts80, stabilization time and more) and cannot be undone from this app; only
-     *Confirm - write to NOMAD* writes. Each measurement then reports success or the error, with a
-     link to the entry. A figure that is "not reached" is written as an empty field.
+     *Confirm - write to NOMAD* writes. Only the fits of the measurements that are selected now
+     are written; fits of measurements you deselected afterwards are left out, and the message
+     says how many. The app then reads the entries back from NOMAD: each measurement reports
+     "confirmed", the error, or "written, NOMAD has not shown the new values yet" (NOMAD was still
+     processing; reload the batch later to check), with a link to the entry. A figure that is
+     "not reached" is written as an empty field.
 5. **Download Results.** *Generate Download Package* builds a zip with
    `MPPT_Analysis_Results.xlsx` (sheets Raw_Curve_Data, Fitted_Curve_Data, Fit_Results,
    Statistical_Summary, Sample_Information; the raw and fitted data can be left out), the plots as
@@ -70,6 +75,8 @@ The tabs open one after the other, each after the previous step is done.
   duration. Beyond that, or if the model never reaches the level, the field is empty.
 - **Ts95 / Ts80**: the same, relative to the stabilized power after a burn-in. For models
   without a burn-in dip they equal T95 / T80.
+- **T80\* (ERFC+Linear only)**: when the linear part alone reaches 80 %; empty when that part
+  does not decay.
 - **Stabilization time**: when the burn-in is over (empty if it lies outside the measurement).
 - **PCE after 1000 h**: the measured value if the measurement reaches 1000 h, else the fitted
   value if 1000 h lies within the ten-times horizon, else empty. The app treats power density in

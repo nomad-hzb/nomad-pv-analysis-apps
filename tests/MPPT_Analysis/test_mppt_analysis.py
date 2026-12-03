@@ -862,3 +862,64 @@ def test_entries_carry_the_stored_fit_per_curve():
     assert manager._build_from_raw(raw, {"S1": ""})
     assert manager.get_stored_fit(manager.entries, "S1", 0)["fit_method"] == "Biexponential"
     assert manager.get_stored_fit(manager.entries, "S1", 1) is None
+
+
+def test_only_fits_of_selected_measurements_are_written():
+    """H3: a fit made before a sample was deselected used to be written anyway."""
+    fits = {("S1", 0): {"a": 1}, ("S2", 0): {"b": 2}, ("S2", 1): {"c": 3}}
+    chosen, left_out = DataManager.select_fits_to_write(fits, [("S2", 0)])
+    assert list(chosen) == [("S2", 0)]
+    assert left_out == 2
+
+
+def test_write_back_is_confirmed_by_reading_it_back(loaded_manager, monkeypatch):
+    import data_manager as dm_module
+
+    model = next(m for m in fitting_tools.available_fit_model_list if m.name == "Linear")
+    keys = [(sid, 0) for sid in loaded_manager.sample_ids][:2]
+    monkeypatch.setattr("hysprint_utils.api_calls.edit_entry", lambda *a, **k: None)
+    seen = {}
+
+    def read_back(url, token, entry_ids):
+        # NOMAD has processed the first entry with this write, the second not yet
+        stamp = seen.setdefault("stamp", None)
+        return {"entry-0": stamp, "entry-1": "an older fit"}
+
+    real_confirm = loaded_manager.confirm_written_fits
+
+    def capture(outcomes, computed_at, attempts=5):
+        seen["stamp"] = computed_at
+        return real_confirm(outcomes, computed_at, attempts)
+
+    monkeypatch.setattr(dm_module, "read_back_fit_times", read_back)
+    monkeypatch.setattr(loaded_manager, "confirm_written_fits", capture)
+    outcomes = loaded_manager.write_fit_results_to_nomad(
+        _entries_with_ids(loaded_manager), {key: _fit_for(model) for key in keys}, "test"
+    )
+    assert [o["confirmed"] for o in outcomes] == [True, False]
+    assert all(o["success"] for o in outcomes)  # unconfirmed is not a failure
+    assert "still processing" in outcomes[1]["message"]
+
+
+def test_statistics_are_split_by_model():
+    """M7: tau of one model and tau of another were pooled into one mean."""
+    state = AppState()
+    state.fit_results = pd.DataFrame(
+        {
+            "model": ["Exp", "Exp", "Biexp"],
+            "tau": [100.0, 200.0, 5.0],
+            "T80": [50.0, 60.0, 70.0],
+        }
+    )
+    stats = state.fit_statistics()
+    assert stats.loc[("Exp", "mean"), "tau"] == pytest.approx(150.0)
+    assert stats.loc[("Biexp", "mean"), "tau"] == pytest.approx(5.0)
+
+
+def test_linear_t80_is_empty_for_a_trend_that_never_decays():
+    """L2: a rising linear part gave a negative T80*."""
+    times = np.linspace(0.0, 100.0, 200)
+    power = 10.0 + 0.05 * times
+    values, _fit, _result = fitting_tools.erfc_params(power, times)
+    t80_linear = values[6]
+    assert t80_linear is None  # main gave -40 h here

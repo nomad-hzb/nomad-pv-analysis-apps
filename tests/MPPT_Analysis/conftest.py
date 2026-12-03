@@ -42,6 +42,14 @@ FIXTURE_ROWS = [
 ]
 
 
+@pytest.fixture(autouse=True)
+def _no_read_back_network(monkeypatch):
+    """The write-back reads its entries back from NOMAD; tests never touch the network, so
+    by default NOMAD "has nothing yet" and there is no pause between attempts."""
+    monkeypatch.setattr(_dm, "read_back_fit_times", lambda url, token, ids: {})
+    monkeypatch.setattr(_dm, "READ_BACK_PAUSE_S", 0.0)
+
+
 @pytest.fixture
 def loaded_manager():
     dm = DataManager(url="http://mock", token="mock-token")
