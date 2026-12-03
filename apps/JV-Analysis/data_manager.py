@@ -375,8 +375,11 @@ class DataManager:
                             pce=c["efficiency"],
                             v_mpp=c["potential_at_maximum_power_point"],
                             j_mpp=-c["current_density_at_maximun_power_point"],
-                            p_mpp=-c["potential_at_maximum_power_point"]
-                            * c["current_density_at_maximun_power_point"],
+                            # power is positive, whatever sign NOMAD gives J_mpp
+                            p_mpp=abs(
+                                c["potential_at_maximum_power_point"]
+                                * c["current_density_at_maximun_power_point"]
+                            ),
                             r_series=c.get("series_resistance"),
                             r_shunt=c.get("shunt_resistance"),
                             sample=sample_clean,
@@ -1023,7 +1026,7 @@ def build_analysis_workbook(filtered, omitted, filter_params, plot_selections, f
     """The Excel analysis export: an "All_data" sheet with the filtered rows, a
     "Filter_summary" sheet if filter_results (filter_summary of the last Apply Filter) is
     given, then one sheet (data plus statistics) per variable of every selected boxplot.
-    Jsc, J_mpp and P_mpp are exported negative, as the app shows them everywhere."""
+    Jsc and J_mpp are exported negative and P_mpp positive, as the app shows them everywhere."""
     wb = openpyxl.Workbook()
     wb.remove(wb.active)
     export_data = filtered

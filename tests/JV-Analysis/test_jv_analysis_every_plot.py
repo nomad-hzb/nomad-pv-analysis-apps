@@ -117,6 +117,10 @@ def test_batch_load_builds_one_row_per_curve_with_its_batch_and_status(loaded):
         "Forward": -19.2,
     }
     assert first["FF(%)"].round(6).tolist() == [70.3, 70.6]
+    # current negative, power positive
+    assert (jvc["J_mpp(mA/cm2)"] < 0).all()
+    assert (jvc["P_mpp(mW/cm2)"] > 0).all()
+    assert (jvc["P_mpp(mW/cm2)"] == -jvc["V_mpp(V)"] * jvc["J_mpp(mA/cm2)"]).all()
     assert len(loaded.data["curves"]) == 2 * len(jvc)
     assert loaded.data["jvc"]["identifier"].str.endswith(("&ctrl", "&additive")).all()
 

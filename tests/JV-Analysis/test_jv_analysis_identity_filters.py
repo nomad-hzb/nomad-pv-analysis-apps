@@ -145,7 +145,7 @@ def _jvc(direction_values=("Reverse", "Forward"), pce=15.0):
                 "PCE(%)": pce,
                 "V_mpp(V)": 0.8,
                 "J_mpp(mA/cm2)": -18.0,
-                "P_mpp(mW/cm2)": -14.4,
+                "P_mpp(mW/cm2)": 14.4,
                 "R_series(Ohmcm2)": 4.0,
                 "R_shunt(Ohmcm2)": 1000.0,
                 "sample": "S1",

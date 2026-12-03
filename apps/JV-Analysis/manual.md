@@ -105,10 +105,10 @@ The tabs are used from left to right.
 
 ## Sign convention
 
-Current is always negative: Jsc, J_mpp and P_mpp (NOMAD stores Jsc and J_mpp positive; the app
-flips them on loading), and the JV curves sit in the 4th quadrant. Plots, hover text, the CSV
-files and the Excel summary all use this sign, so a correlation with Jsc has the opposite sign
-of one with its magnitude.
+Current is always negative: Jsc and J_mpp (NOMAD stores them positive; the app flips them on
+loading), and the JV curves sit in the 4th quadrant. Power (P_mpp) is always positive. Plots,
+hover text, the CSV files and the Excel summary all use these signs, so a correlation with Jsc
+has the opposite sign of one with its magnitude.
 
 ## Known limits
 
