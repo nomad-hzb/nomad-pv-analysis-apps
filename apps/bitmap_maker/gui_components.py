@@ -61,15 +61,18 @@ def create_margin_inputs(default_margin=3):
 
     sync_margins = widgets.Checkbox(value=True, description="Sync all margins", disabled=False)
 
-    def on_margin_change(change):
-        if sync_margins.value:
-            value = change["new"]
-            if change["owner"] == margin_top:
-                margin_bottom.value = value
-                margin_left.value = value
-                margin_right.value = value
+    margin_inputs = (margin_top, margin_bottom, margin_left, margin_right)
 
-    margin_top.observe(on_margin_change, names="value")
+    def on_margin_change(change):
+        # any of the four sets the others (it used to be Top only); setting the same value
+        # again fires no change, so this does not loop
+        if sync_margins.value:
+            for margin in margin_inputs:
+                if margin is not change["owner"]:
+                    margin.value = change["new"]
+
+    for margin in margin_inputs:
+        margin.observe(on_margin_change, names="value")
 
     margin_box = widgets.VBox(
         [

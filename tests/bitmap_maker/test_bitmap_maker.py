@@ -233,3 +233,28 @@ def test_floyd_steinberg_matches_the_original_pixel_for_pixel(shape, pct):
     fast = utils.floyd_steinberg_dither(shape, pct)
     assert fast.dtype == bool and fast.shape == shape
     assert (fast == _floyd_steinberg_reference(shape, pct)).all()
+
+
+def test_void_and_cluster_spreads_black_pixels_evenly():
+    """At 10 % no two black pixels touch (random dithering has hundreds of touching pairs), and
+    the coverage is exact also across tile borders."""
+    mask = utils.void_and_cluster((200, 300), 10, seed=1)
+
+    def touching_pairs(m):
+        return int((m[:, 1:] & m[:, :-1]).sum() + (m[1:] & m[:-1]).sum())
+
+    assert mask.sum() == round(0.1 * mask.size)
+    assert touching_pairs(mask) == 0
+    assert touching_pairs(utils.random_dithering((200, 300), 10, seed=1)) > 100
+
+
+def test_void_and_cluster_ranks_are_a_permutation():
+    ranks = utils._void_and_cluster_ranks(size=16, seed=2)
+    assert sorted(ranks.ravel()) == list(range(256))
+
+
+@pytest.mark.parametrize("edited", ["top", "bottom", "left", "right"])
+def test_sync_margins_copies_any_edited_margin_to_the_others(edited):
+    _box, margins = gui.create_margin_inputs(default_margin=3)
+    margins[edited].value = 5.0
+    assert {name: w.value for name, w in margins.items()} == dict.fromkeys(margins, 5.0)

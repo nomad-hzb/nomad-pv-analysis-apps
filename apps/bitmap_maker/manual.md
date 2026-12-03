@@ -11,7 +11,7 @@ The app does not use NOMAD.
 
 1. **Image Size.** *Width (mm)* and *Height (mm)* of the whole image (default 25 x 25).
 2. **Margins.** *Top*, *Bottom*, *Left* and *Right* (mm, default 3). The margins stay white. With
-   *Sync all margins* ticked (the default) changing the top margin sets the other three to the same
+   *Sync all margins* ticked (the default) changing any margin sets the other three to the same
    value.
 3. **Resolution.** *DPI* (default 350). The size in pixels is the size in mm at this resolution;
    it is shown under the preview after you generate.
@@ -24,7 +24,8 @@ The app does not use NOMAD.
        (superposition);
      - *Poisson Disk Sampling*: points with a minimum distance between them;
      - *Floyd-Steinberg Dither*: the classic error-diffusion dither;
-     - *Void-and-Cluster*: a very even distribution;
+     - *Void-and-Cluster*: a very even distribution (blue noise) at exactly the requested
+       coverage; the pattern repeats every 64 pixels;
      - *Jittered Grid*: a regular grid with random displacement;
      - *Multi-Level Halftone*: a halftone-style pattern;
      - *Publication (Base 3)* and *(Base 4)*: repeating tiles of 3 x 3 or 4 x 4 pixels with
