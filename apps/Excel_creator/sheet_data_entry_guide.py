@@ -37,9 +37,11 @@ def _guide_rows(process_name, atmospheric=False):
     rows = [
         _guide_row(label, _test_value(field)) for label, field in spec.get("fields", {}).items()
     ]
-    for group in spec.get("indexed", {}).values():
-        for entry in group:
-            rows.append(_guide_row(entry["excel_key"].format(n=1), _test_value(entry)))
+    rows.extend(
+        _guide_row(entry["excel_key"].format(n=1), _test_value(entry))
+        for group in spec.get("indexed", {}).values()
+        for entry in group
+    )
     return rows
 
 

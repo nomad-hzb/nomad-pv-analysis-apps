@@ -253,7 +253,7 @@ class ResultExporter:
 
         # debug_print("Fitting_results: " + str(fitting_results), "Exporter")
 
-        for idx, result in fitting_results.items():
+        for result in fitting_results.values():
             if result is None or not result.get("success", False):
                 continue
 
@@ -374,7 +374,7 @@ class ResultExporter:
         """Create fitting quality metrics dataframe"""
         quality_data = []
 
-        for idx, result in fitting_results.items():
+        for result in fitting_results.values():
             if result is None:
                 continue
 

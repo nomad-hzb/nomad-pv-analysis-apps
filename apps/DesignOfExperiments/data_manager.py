@@ -3,6 +3,7 @@ Data Manager for the Design of Experiments application.
 Handles variable management, data validation, and file I/O operations.
 """
 
+import logging
 from dataclasses import dataclass
 from enum import Enum
 from typing import Any, Dict, List, Optional, Tuple, Union
@@ -10,6 +11,8 @@ from typing import Any, Dict, List, Optional, Tuple, Union
 import numpy as np
 import pandas as pd
 from utils import ValidationUtils
+
+logger = logging.getLogger(__name__)
 
 
 class VariableType(Enum):
@@ -218,6 +221,7 @@ class DataManager:
             return True, f"Successfully loaded {len(new_variables)} variables"
 
         except Exception as e:
+            logger.debug("Loading variables failed", exc_info=True)
             return False, f"Error loading variables: {str(e)}"
 
     def validate_sample_data(self, data: pd.DataFrame) -> Tuple[bool, str, Dict[str, Any]]:
@@ -430,6 +434,7 @@ class DataManager:
             return True, f"Successfully parsed {len(variables)} variables", variables
 
         except Exception as e:
+            logger.debug("Parsing the text input failed", exc_info=True)
             return False, f"Error parsing text input: {str(e)}", []
 
     def _clear_cache(self):

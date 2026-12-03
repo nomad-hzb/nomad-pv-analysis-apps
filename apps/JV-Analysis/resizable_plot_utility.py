@@ -10,6 +10,7 @@ __created__ = "August 2025"
 import html
 import logging
 import uuid
+from typing import ClassVar
 
 import ipywidgets as widgets
 import plotly.graph_objects as go
@@ -21,7 +22,7 @@ logger = logging.getLogger(__name__)
 class ResizablePlotManager:
     """Enhanced plot manager that creates resizable plots"""
 
-    _live_widgets: list = []  # the boxes and figure widgets of the plots currently shown
+    _live_widgets: ClassVar[list] = []  # the boxes and figure widgets of the plots currently shown
 
     @staticmethod
     def display_plots_resizable(figs, names, container_widget=None):
@@ -51,11 +52,11 @@ class ResizablePlotManager:
         for old in ResizablePlotManager._live_widgets:
             try:
                 old.close()
-            except Exception:  # noqa: BLE001 - freeing memory must never break the plot
-                pass
+            except Exception:  # freeing memory must never break the plot
+                logger.debug("Closing an old plot widget failed", exc_info=True)
         ResizablePlotManager._live_widgets = []
 
-        for i, (fig, name) in enumerate(zip(figs, names)):
+        for i, (fig, name) in enumerate(zip(figs, names, strict=False)):
             try:
                 title = widgets.HTML(
                     f'<h4 style="margin:12px 0 2px 0;padding:0;">{html.escape(str(name))}</h4>'
@@ -68,7 +69,7 @@ class ResizablePlotManager:
                     if b is None or b > 25:
                         fig.update_layout(margin=dict(b=25))
                 except Exception:
-                    pass
+                    logger.debug("Bottom margin left as it was", exc_info=True)
                 # Wrap as a FigureWidget: Voila renders ipywidgets natively via the comm
                 # protocol, whereas a plain go.Figure relies on the notebook's plotly
                 # mimetype renderer, which isn't guaranteed to be registered server-side

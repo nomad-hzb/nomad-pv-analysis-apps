@@ -327,7 +327,7 @@ def calculate_n0(
 def exponential_sum(x, *params):
     """sum_i a_i exp(-b_i x) for params = (a_1, b_1, a_2, b_2, ...)."""
     total = 0.0
-    for amplitude, rate in zip(params[0::2], params[1::2]):
+    for amplitude, rate in zip(params[0::2], params[1::2], strict=False):
         total = total + amplitude * np.exp(-rate * x)
     return total
 
@@ -433,7 +433,7 @@ def analyse_traces(data: pd.DataFrame, global_params: dict, row_params: list[dic
     rows_out = []
     results: list[TraceResult] = []
 
-    for (_, row), params in zip(frame.iterrows(), row_params):
+    for (_, row), params in zip(frame.iterrows(), row_params, strict=False):
         sample_id = str(row.get("sample_id", ""))
         label = f"{sample_id} – {row.get('data_file', '') or ''}".strip(" –")
         result = TraceResult(sample_id=sample_id, label=label)

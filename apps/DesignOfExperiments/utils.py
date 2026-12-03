@@ -4,7 +4,7 @@ Helper functions, validation utilities, and constants.
 """
 
 import re
-from typing import Any, Dict, List, Optional, Tuple, Union
+from typing import Any, ClassVar, Dict, List, Optional, Tuple, Union
 
 import numpy as np
 import pandas as pd
@@ -29,11 +29,11 @@ class Constants:
     MAX_UPLOAD_SIZE = 10 * 1024 * 1024  # 10MB
 
     # Supported file formats
-    SUPPORTED_IMPORT_FORMATS = [".json", ".csv", ".xlsx"]
-    SUPPORTED_EXPORT_FORMATS = ["csv", "json", "excel"]
+    SUPPORTED_IMPORT_FORMATS: ClassVar = [".json", ".csv", ".xlsx"]
+    SUPPORTED_EXPORT_FORMATS: ClassVar = ["csv", "json", "excel"]
 
     # Algorithm requirements
-    ALGORITHM_REQUIREMENTS = {
+    ALGORITHM_REQUIREMENTS: ClassVar = {
         "Latin Hypercube Sampling": [],
         "Sobol Sequences": [],
         "Halton Sequences": [],
@@ -46,7 +46,7 @@ class Constants:
     }
 
     # Quality metric thresholds
-    QUALITY_THRESHOLDS = {
+    QUALITY_THRESHOLDS: ClassVar = {
         "min_distance": {"good": 0.1, "fair": 0.05},
         "overall_coverage": {"good": 0.8, "fair": 0.6},
         "distance_uniformity": {"good": 0.3, "fair": 0.5},

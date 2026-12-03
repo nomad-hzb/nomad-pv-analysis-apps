@@ -124,7 +124,9 @@ class PeakControlPanel:
             self._peak_info.clear_output(wait=True)
             if positions:
                 print(f"Found {len(positions)} peak(s):")
-                for i, (p, intensity, area) in enumerate(zip(positions, intensities, areas)):
+                for i, (p, intensity, area) in enumerate(
+                    zip(positions, intensities, areas, strict=False)
+                ):
                     print(
                         f"  Peak {i + 1}: 2θ = {p:.2f}°  I = {intensity:.1f}  "
                         f"Area = {area:.1f} (intensity × degrees)"

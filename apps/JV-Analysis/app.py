@@ -746,7 +746,9 @@ If you tested specific variables or conditions for each sample, please write the
             zip_buffer = io.BytesIO()
             with zipfile.ZipFile(zip_buffer, "a", zipfile.ZIP_DEFLATED, False) as zip_file:
                 # Add plots
-                for fig, name in zip(self.global_plot_data["figs"], self.global_plot_data["names"]):
+                for fig, name in zip(
+                    self.global_plot_data["figs"], self.global_plot_data["names"], strict=False
+                ):
                     try:
                         html_str = fig.to_html(include_plotlyjs="cdn")
                         zip_file.writestr(name, html_str)

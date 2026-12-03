@@ -143,6 +143,7 @@ class ParameterManager:
                 if len(series) > 0 and series.nunique() > 1:
                     varying_params.append(col)
             except Exception:
+                logger.debug("Column %s skipped when looking for varying parameters", col)
                 continue
 
         return varying_params

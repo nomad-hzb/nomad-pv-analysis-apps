@@ -204,8 +204,8 @@ class CSVDataLoader:
                     try:
                         content_str = raw_bytes.decode("utf-16")
                         debug_print("Decoded as UTF-16 (no BOM detected)", "DATA")
-                    except Exception:
-                        raise ValueError("Could not decode file - unsupported encoding")
+                    except Exception as exc:
+                        raise ValueError("Could not decode file - unsupported encoding") from exc
 
         debug_print(f"String length: {len(content_str)} characters", "DATA")
         debug_print(f"First 200 chars: {content_str[:200]}", "DATA")

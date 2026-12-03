@@ -659,11 +659,11 @@ def _debug_report_to_html(report: dict, process_type: str, occurrence_label: str
             "<tr><th style='text-align:left; padding:2px 8px;'>Archive path</th>"
             "<th style='text-align:left; padding:2px 8px;'>Value</th></tr>"
         )
-        for row in report["ignored"]:
-            rows.append(
-                f"<tr><td style='padding:2px 8px;'>{html.escape(str(row['path']))}</td>"
-                f"<td style='padding:2px 8px;'>{html.escape(str(row['value']))}</td></tr>"
-            )
+        rows.extend(
+            f"<tr><td style='padding:2px 8px;'>{html.escape(str(row['path']))}</td>"
+            f"<td style='padding:2px 8px;'>{html.escape(str(row['value']))}</td></tr>"
+            for row in report["ignored"]
+        )
         rows.append("</table>")
     return "".join(rows)
 

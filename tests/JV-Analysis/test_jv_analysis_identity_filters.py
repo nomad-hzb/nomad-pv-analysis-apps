@@ -232,7 +232,7 @@ def test_sample_selection_mask_matches_the_row_by_row_version(loaded_manager):
         {"S1_1", "3.0_x"},
         [],
     ):
-        old = data.apply(lambda row: f"{row['sample']}_{row['cell']}" in items, axis=1)
+        old = data.apply(lambda row, items=items: f"{row['sample']}_{row['cell']}" in items, axis=1)
         loaded_manager.data["jvc"] = data.copy()
         filtered, _omitted, _ = loaded_manager.apply_filters([], "Both", items, verbose=False)
         kept = set(filtered.index)
