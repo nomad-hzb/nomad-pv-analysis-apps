@@ -458,3 +458,25 @@ def test_a_three_exponential_fit_starts_from_distinct_rates():
     time, counts = _single_exponential(tau_pl=100e-9, n=4000)
     _t, tau_diff, _density = trpl.differential_lifetime(time, counts, 1.0, 1e17, 3)
     assert np.nanmedian(tau_diff[100:1000]) == pytest.approx(200e-9, rel=0.05)
+
+
+def test_upload_fallback_keeps_every_sample_an_entry_references(monkeypatch, caplog):
+    """One TRPL entry measured two samples: both get it, and the widened scope is logged."""
+    import data_manager as dm_mod
+
+    entry = {
+        "archive": {
+            "data": {"samples": [{"lab_id": "S1"}, {"lab_id": "S2"}]},
+            "metadata": {"upload_id": "U1"},
+        }
+    }
+
+    def fake_query_all(url, token, endpoint, body):
+        return [entry] if body["query"]["entry_type"] == MEASUREMENT_TYPE else [{"upload_id": "U1"}]
+
+    monkeypatch.setattr(dm_mod, "query_all", fake_query_all)
+    with caplog.at_level("WARNING"):
+        res = TRPLDataManager("http://mock", "t")._fetch_trpl_by_upload(["B1"])
+
+    assert sorted(res) == ["S1", "S2"]
+    assert "may include other batches" in caplog.text

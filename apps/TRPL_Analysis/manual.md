@@ -12,7 +12,8 @@ nothing back.
 
 TRPL measurement entries (type `HySprint_TimeResolvedPhotoluminescence`) of the samples in a batch, with the
 time axis and the counts per time bin. If the batch has no registered samples, the app looks for
-TRPL entries in the same upload as the batch. The time axis is read in ns (the unit NOMAD
+TRPL entries in the same upload as the batch; these can include other batches of that upload.
+An entry that measured several samples is listed under each of them. The time axis is read in ns (the unit NOMAD
 stores it in) and the width of a time bin is derived from the time axis itself. The measurement
 settings (repetition rate, power, integration time and so on) are not stored with the data: you
 enter them in the app.
@@ -22,7 +23,7 @@ enter them in the app.
 1. **Select the batches.** *Show TRPL only*, under the batch list, keeps only the batches with TRPL
    measurements (this can take a minute); *Show all batches* brings the rest back. Select one or
    more and click *Load Data*. *Load demo data* loads a small bundled data set without NOMAD.
-   The message says how many measurements were loaded.
+   The message says how many measurements were loaded, or why loading failed.
 2. **Physical Parameters** (the same for all traces):
    - *λ laser [m]* (default 705e-9) and *Spot Diameter [cm]* (default 2.72e-4);
    - *Thickness [nm]*: **required**. If it is 0, *Run Analysis* stops with a message asking you
