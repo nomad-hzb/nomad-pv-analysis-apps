@@ -101,7 +101,15 @@ class TRPLApp:
 
         self._data_ui_out.clear_output()
 
-        success = self._data_manager.load(list(batch_selector.value))
+        try:
+            success = self._data_manager.load(list(batch_selector.value))
+        except Exception as exc:  # network or API error: show it instead of a silent stop
+            with self._load_out:
+                self._load_out.clear_output()
+                ErrorHandler.log_error(
+                    "Loading TRPL data failed.", exc, output_widget=self._load_out
+                )
+            return
 
         with self._load_out:
             self._load_out.clear_output()
