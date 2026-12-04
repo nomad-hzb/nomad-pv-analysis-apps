@@ -34,10 +34,24 @@ def pm():
 
 
 def test_curve_points_are_only_the_numbered_columns():
-    from jv_curve_plots import curve_values
+    from jv_curve_plots import scans_of
 
-    row = pd.Series(_curve_rows("S1", "A", "Reverse", "3", [0.0, 0.5, 1.0], [-20, -18, 0])[0])
-    assert curve_values(row) == [0.0, 0.5, 1.0]
+    curves = pd.DataFrame(
+        _curve_rows("S1", "A", "Reverse", "3", [0.0, 0.5, None], [-20, -18, None])
+    )
+    assert scans_of(curves) == [("Reverse", "3", [0.0, 0.5], [-20.0, -18.0])]
+
+
+def test_repeats_with_the_same_status_keep_their_own_voltage_and_current(pm):
+    # paired by direction and status, two repeats used to give four curves, two of them mixed
+    first = _curve_rows("S1", "A", "Reverse", "1", [0.0, 1.0], [-20.0, 0.0])
+    second = _curve_rows("S1", "A", "Reverse", "1", [0.0, 1.1], [-15.0, 0.0])
+    curves = pd.DataFrame(first + second)
+    for table in (curves, curves.assign(measurement=[4, 4, 9, 9])):
+        for plot in (pm.create_jv_separated_by_cell_plot, pm.create_jv_separated_by_substrate_plot):
+            (fig,), _ = plot(_jvc("S1", "A", 20.0), table)
+            drawn = [(list(t.x), list(t.y)) for t in fig.data]
+            assert drawn == [([0.0, 1.0], [-20.0, 0.0]), ([0.0, 1.1], [-15.0, 0.0])]
 
 
 def test_best_device_traces_are_styled_by_direction(pm):
