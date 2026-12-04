@@ -601,7 +601,7 @@ class H5DataLoader:
                 ref_start, ref_end = config.ABSORBANCE_REFERENCE_WINDOW
                 ref_mask = (timestamps >= ref_start) & (timestamps <= ref_end)
                 t_ref = np.nanmean(data_matrix[ref_mask, :], axis=0, keepdims=True)
-                data_matrix = -np.log(data_matrix / t_ref)
+                data_matrix = -np.log10(data_matrix / t_ref)  # optical density
 
             elif mode == "absorbance_binned":
                 extent = f[config.H5_PATHS["transmission_binned"]["extent"]][()]
@@ -612,7 +612,7 @@ class H5DataLoader:
                 ref_start, ref_end = config.ABSORBANCE_REFERENCE_WINDOW
                 ref_mask = (timestamps >= ref_start) & (timestamps <= ref_end)
                 t_ref = np.nanmean(data_matrix[ref_mask, :], axis=0, keepdims=True)
-                data_matrix = -np.log(data_matrix / t_ref)
+                data_matrix = -np.log10(data_matrix / t_ref)  # optical density
 
             else:
                 raise ValueError(f"Unknown H5 mode: {mode}")

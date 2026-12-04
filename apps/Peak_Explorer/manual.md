@@ -14,7 +14,8 @@ Two sources, both offered in the *Data Loading* box:
 - **An h5 file from the ISA Previewer.** Open Peak Explorer through the link in the ISA Previewer;
   the file is handed over and shown as *File:*. The dropdown *Measurement* picks what to load from
   it: PL raw, PL binned & bgs, GIWAXS, GIWAXS Diamond integration, Transmission raw/binned,
-  Absorbance raw/binned. If the app is opened without that link, or the file no longer exists,
+  Absorbance raw/binned (A = -log10(T / T_ref), the optical density; T_ref is the mean
+  transmission from 1 to 6 s). If the app is opened without that link, or the file no longer exists,
   only the CSV upload is used.
 - **A CSV file** ("Click to upload CSV file"), in one of two layouts:
   - *PL measurement export*: some metadata lines, then a header line that contains the word
@@ -88,8 +89,6 @@ converted along with the data. Fit results are removed on every conversion.
 
 ## Known limits
 
-- Absorbance is computed with the natural logarithm, so values are 2.303 times the optical
-  density in log10.
 - The background is global: one curve, fitted on the current spectrum, is subtracted from every
   spectrum.
 - Polynomial models have no parameter bounds.
