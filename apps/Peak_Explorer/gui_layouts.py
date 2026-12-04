@@ -633,9 +633,7 @@ class PLAnalysisApp(BackgroundHandlersMixin, FitHandlersMixin):
                     self.widgets["status_output"].clear_output()
                     print("✅ Successfully loaded data!")
                     if str(mode).startswith("absorbance"):
-                        print(
-                            "ℹ️ Absorbance is A = -ln(T / T_ref), the natural logarithm: divide by 2.303 for log10."
-                        )
+                        print("ℹ️ Absorbance is A = -log10(T / T_ref), the optical density.")
                     print(
                         f"📊 {data_info['time_points']} time points, {data_info['wavelengths']} wavelengths"
                     )
