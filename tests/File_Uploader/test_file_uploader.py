@@ -371,6 +371,7 @@ from data_manager import (  # noqa: E402
     build_archives,
     type_from_filename,
     unavailable_files,
+    upload_in_parts,
 )
 
 
@@ -431,6 +432,48 @@ def test_archives_are_built_per_upload_and_samples_without_an_upload_are_reporte
     assert no_upload == ["S2"] and list(archives) == ["up1"]
     names = zipfile.ZipFile(io.BytesIO(archives["up1"])).namelist()
     assert names == ["S1.5_S1_jv.jv.txt"]
+
+
+def _server(limit, received, status=413):
+    """A put() that refuses a zip with more than `limit` files, as the server does by size."""
+    import io
+    import zipfile
+
+    import requests
+
+    def put(content):
+        archive = zipfile.ZipFile(io.BytesIO(content))
+        if len(archive.namelist()) > limit:
+            response = requests.Response()
+            response.status_code = status
+            raise requests.HTTPError("refused", response=response)
+        received.append({name: archive.read(name) for name in archive.namelist()})
+
+    return put
+
+
+def test_a_zip_the_server_finds_too_large_is_sent_in_parts():
+    """Many files in one zip used to fail with 413 Request Entity Too Large."""
+    files = {f"f{i}.txt": {"file_content": b"%d" % i * 5000, "is_json": False} for i in range(5)}
+    archives, _ = build_archives({"S1": list(files)}, {}, files, {"S1": "up1"})
+    assert len(archives["up1"]) < 5000  # compressed
+
+    received = []
+    assert upload_in_parts(_server(5, received), archives["up1"]) == 1
+    whole = received.pop()
+    assert upload_in_parts(_server(2, received), archives["up1"]) == 3
+    assert {k: v for part in received for k, v in part.items()} == whole and len(whole) == 5
+
+
+def test_only_a_too_large_zip_is_split():
+    import requests
+
+    files = {"f.txt": {"file_content": b"x", "is_json": False}}
+    archives, _ = build_archives({"S1": ["f.txt"]}, {}, files, {"S1": "up1"})
+    with pytest.raises(RuntimeError, match="S1.f.hy.txt is too large"):
+        upload_in_parts(_server(0, []), archives["up1"])
+    with pytest.raises(requests.HTTPError):
+        upload_in_parts(_server(0, [], status=403), archives["up1"])
 
 
 def test_an_opened_sample_button_is_darker_than_a_closed_one():
