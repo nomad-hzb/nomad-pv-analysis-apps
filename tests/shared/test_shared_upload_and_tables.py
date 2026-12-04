@@ -5,7 +5,7 @@ from unittest.mock import MagicMock
 import pandas as pd
 import pytest
 
-from hysprint_utils import api_calls
+from hysprint_utils import api_calls, api_uploads
 from hysprint_utils.table_utils import pivot_by_group
 
 
@@ -53,7 +53,7 @@ def http(monkeypatch):
     monkeypatch.setattr(api_calls.WRITE_SESSION, "put", put)
     monkeypatch.setattr(api_calls.WRITE_SESSION, "post", post)
     monkeypatch.setattr(api_calls.SESSION, "get", get)
-    monkeypatch.setattr(api_calls.time, "sleep", lambda s: None)
+    monkeypatch.setattr(api_uploads.time, "sleep", lambda s: None)
     return put, post, get
 
 

@@ -1,154 +1,38 @@
-# api_calls.py
-# methods to access the nomad api
+"""Every call to the NOMAD API that the apps use: import from here.
 
-import getpass
+This module holds the lookups (batches, samples, measurements, uploads lists). The rest lives in
+its own module and is re-exported below, so `from hysprint_utils.api_calls import ...` finds
+everything:
+- api_session: the HTTP sessions, the paged query and the lookup errors
+- api_auth: logins and the current user
+- api_uploads: entry edits, raw-file uploads and downloads"""
+
 import logging
 import re
-import time
-from urllib.parse import quote
 
 import requests
-from requests.adapters import HTTPAdapter
-from urllib3.util import Retry
 
+# `X as X`: re-exported on purpose
+from hysprint_utils.api_auth import get_current_user as get_current_user
+from hysprint_utils.api_auth import get_token as get_token
+from hysprint_utils.api_auth import password_login as password_login
+from hysprint_utils.api_auth import prompt_login as prompt_login
+from hysprint_utils.api_session import DEFAULT_PAGE_SIZE as DEFAULT_PAGE_SIZE
+from hysprint_utils.api_session import MAX_PAGES as MAX_PAGES
+from hysprint_utils.api_session import REQUEST_TIMEOUT as REQUEST_TIMEOUT
+from hysprint_utils.api_session import SESSION as SESSION
+from hysprint_utils.api_session import TRANSIENT_STATUSES as TRANSIENT_STATUSES
+from hysprint_utils.api_session import WRITE_SESSION as WRITE_SESSION
+from hysprint_utils.api_session import EntryLookupError as EntryLookupError
+from hysprint_utils.api_session import _exactly_one
+from hysprint_utils.api_session import _query_all as _query_all
+from hysprint_utils.api_session import query_all as query_all
+from hysprint_utils.api_uploads import download_raw_file as download_raw_file
+from hysprint_utils.api_uploads import edit_entry as edit_entry
+from hysprint_utils.api_uploads import upload_raw_file_and_wait as upload_raw_file_and_wait
 from hysprint_utils.config import ENTRY_TYPES
-from hysprint_utils.north import expired_token_hint, is_expired_token
 
 logger = logging.getLogger(__name__)
-
-# (connect, read) seconds for every request. Archive queries of a few thousand entries are
-# slow, so the read timeout is generous; it only exists so a dead server cannot hang an app.
-REQUEST_TIMEOUT = (10, 300)
-DEFAULT_PAGE_SIZE = 10000
-
-# Answers of an overloaded or restarting Oasis proxy that are worth one more try.
-TRANSIENT_STATUSES = (502, 503, 504)
-
-
-def _make_session(retry_transient):
-    """A requests.Session: one kept-alive connection per host instead of a new TLS handshake
-    per request (query_all pages, one /users lookup per author, upload polls).
-
-    With retry_transient, a 502/503/504 or a failed connect is tried again up to 3 times
-    (waits of about 1, 2 and 4 s), for GET and POST. A read timeout is not retried: the read
-    timeout is 300 s, so retrying it would hold an app for many minutes. After the last try
-    the response is returned as it is, so raise_for_status reports it as before."""
-    session = requests.Session()
-    if retry_transient:
-        retry = Retry(
-            total=3,
-            connect=3,
-            read=0,
-            status=3,
-            backoff_factor=1.0,
-            status_forcelist=TRANSIENT_STATUSES,
-            allowed_methods=frozenset({"GET", "POST"}),
-            raise_on_status=False,
-            respect_retry_after_header=False,  # keeps the wait bounded
-        )
-        adapter = HTTPAdapter(max_retries=retry)
-        session.mount("https://", adapter)
-        session.mount("http://", adapter)
-    session.hooks["response"].append(_explain_expired_token)
-    return session
-
-
-def _explain_expired_token(response, *args, **kwargs):
-    """Response hook: an expired-token 401 raises with what to do about it on a new line.
-
-    Every app prints a failed request as str(error); with this the user also reads how to
-    get a fresh token (north.expired_token_hint) instead of only "401 Unauthorized"."""
-    if not is_expired_token(response):
-        return response
-    raise_original = response.raise_for_status
-
-    def raise_with_hint():
-        try:
-            raise_original()
-        except requests.HTTPError as error:
-            raise requests.HTTPError(
-                f"{error}\n{expired_token_hint()}", response=error.response, request=error.request
-            ) from None
-
-    response.raise_for_status = raise_with_hint
-    return response
-
-
-# Reads, queries (POST to entries/query) and logins: safe to send again.
-SESSION = _make_session(retry_transient=True)
-# Uploads, processing requests and edits are never retried, so nothing is sent twice.
-WRITE_SESSION = _make_session(retry_transient=False)
-
-
-class EntryLookupError(LookupError, AssertionError):
-    """NOMAD did not return the entry (or entries) a lookup needs: none, or several where
-    exactly one is expected. These lookups used assert before, which python -O skips; the
-    AssertionError base keeps every existing `except AssertionError` handler working."""
-
-
-def _exactly_one(data, what):
-    """The only item of data, or EntryLookupError naming what was looked up."""
-    if len(data) != 1:
-        found = "no entry" if not data else f"{len(data)} entries"
-        raise EntryLookupError(f"NOMAD returned {found} for {what}, expected exactly one")
-    return data[0]
-
-
-# Safety stop for the page loop (a server that keeps returning a next page forever).
-MAX_PAGES = 1000
-
-
-def query_all(url, token, endpoint, query, timeout=REQUEST_TIMEOUT):
-    """POST a NOMAD query and return the "data" of every page, in order.
-
-    Follows pagination.next_page_after_value, so a result larger than the page size is
-    returned complete instead of silently cut off. Raises requests.HTTPError on a failed
-    page. The caller's query is not modified. A query without a page size gets
-    DEFAULT_PAGE_SIZE.
-    """
-    query = {**query, "pagination": {"page_size": DEFAULT_PAGE_SIZE, **query.get("pagination", {})}}
-    headers = {"Authorization": f"Bearer {token}"}
-    data = []
-    seen_cursors = set()
-    for _ in range(MAX_PAGES):
-        response = SESSION.post(f"{url}/{endpoint}", headers=headers, json=query, timeout=timeout)
-        response.raise_for_status()
-        payload = response.json()
-        data.extend(payload["data"])
-        cursor = (payload.get("pagination") or {}).get("next_page_after_value")
-        if not cursor or cursor in seen_cursors:
-            return data
-        seen_cursors.add(cursor)
-        query = {**query, "pagination": {**query["pagination"], "page_after_value": cursor}}
-    logger.warning(
-        "query to %s stopped after %d pages; the result may be incomplete", endpoint, MAX_PAGES
-    )
-    return data
-
-
-# Old private name, kept so code written against it keeps working.
-_query_all = query_all
-
-
-def edit_entry(url, token, entry_id, changes):
-    """Patch fields on an existing entry's archive via NOMAD's own ELN-edit endpoint.
-
-    changes: list of {"path": <dotted path into the archive, e.g.
-    "data.results.0.T80">, "new_value": <value>, "action": "upsert"}
-    ("action" defaults to "upsert" server-side if omitted).
-
-    Raises requests.HTTPError on failure (400/403/404/422) - the response body
-    carries NOMAD's own detail/validation-error text, which callers should
-    surface as-is rather than replacing with a generic message.
-    """
-    response = WRITE_SESSION.post(
-        f"{url}/entries/{entry_id}/edit",
-        headers={"Authorization": f"Bearer {token}"},
-        json={"changes": changes},
-        timeout=REQUEST_TIMEOUT,
-    )
-    response.raise_for_status()
-    return response.json()
 
 
 # retreive information about all uploads of current user
@@ -260,61 +144,6 @@ def get_template(url, token, upload_name, method):
     }
     data = query_all(url, token, "entries/archive/query", query)
     return data
-
-
-def _error_detail(response):
-    """NOMAD's own reason for a refused request ("detail"), else the start of the body."""
-    try:
-        detail = response.json().get("detail")
-    except ValueError:
-        detail = None
-    return str(detail) if detail else (response.text or "")[:200]
-
-
-def password_login(url, username, password, timeout=REQUEST_TIMEOUT):
-    """A NOMAD access token for username and password: the one login every module uses.
-
-    POSTs to {url}/auth/token as form data (never in the URL, which would leak the password
-    into logs). Raises requests.HTTPError with NOMAD's reason (e.g. "Invalid credentials")
-    and the response attached when the login is refused, ValueError when the answer holds
-    no token."""
-    response = SESSION.post(
-        f"{url}/auth/token",
-        data={"username": username, "password": password},
-        timeout=timeout,
-    )
-    if not response.ok:
-        raise requests.HTTPError(
-            f"NOMAD login failed ({response.status_code}): {_error_detail(response)}",
-            response=response,
-        )
-    token = (response.json() or {}).get("access_token")
-    if not token:
-        raise ValueError("Access token not found in response.")
-    return token
-
-
-def get_current_user(url, token, timeout=REQUEST_TIMEOUT):
-    """The NOMAD user the token belongs to ({url}/users/me), as NOMAD's JSON (name, username,
-    email, user_id, ...). Raises requests.HTTPError when the token is refused (401/403) or
-    the server fails, and the other requests exceptions when it cannot be reached."""
-    response = SESSION.get(
-        f"{url}/users/me", headers={"Authorization": f"Bearer {token}"}, timeout=timeout
-    )
-    response.raise_for_status()
-    return response.json()
-
-
-def prompt_login(url, name=None, timeout=REQUEST_TIMEOUT):
-    """Ask for the username (unless name is given) and the password, then password_login."""
-    user = name if name is not None else input("Username: ")
-    return password_login(url, user, getpass.getpass("Password: "), timeout=timeout)
-
-
-def get_token(url, name=None):
-    """Interactive login (prompts for the password). Kept for old notebooks; apps get their
-    token from access_token.get_token, which tries the environment and token file first."""
-    return prompt_login(url, name)
 
 
 def get_batch_ids(url, token, batch_type=ENTRY_TYPES["batch"]):
@@ -593,69 +422,6 @@ def get_upload_ids_for_samples(url, token, sample_ids):
             if lab_id in wanted and upload_id:
                 found.setdefault(lab_id, upload_id)
     return found
-
-
-def upload_raw_file_and_wait(
-    url,
-    token,
-    upload_id,
-    filename,
-    content,
-    mime_type,
-    poll_interval=2.0,
-    max_wait=900.0,
-    on_poll=None,
-):
-    """PUT one file (bytes) into an upload's raw folder and wait until NOMAD has processed it.
-
-    Raises requests.HTTPError when the PUT fails, RuntimeError when NOMAD reports the
-    processing as failed (with its message) and TimeoutError after max_wait seconds. The PUT
-    already starts processing on this NOMAD version; the one explicit process request after it
-    is tolerated to fail, the poll decides the outcome. on_poll(waited, max_wait), if given,
-    is called after each poll (for a progress bar)."""
-    headers = {"Authorization": f"Bearer {token}"}
-    put_response = WRITE_SESSION.put(
-        f"{url}/uploads/{upload_id}/raw/",
-        data={"wait_for_processing": False},
-        headers=headers,
-        files={"file": (filename, content, mime_type)},
-        timeout=REQUEST_TIMEOUT,
-    )
-    put_response.raise_for_status()
-    WRITE_SESSION.post(
-        f"{url}/uploads/{upload_id}/action/process", headers=headers, timeout=REQUEST_TIMEOUT
-    )
-
-    waited = 0.0
-    while waited < max_wait:
-        time.sleep(poll_interval)
-        waited += poll_interval
-        response = SESSION.get(
-            f"{url}/uploads/{upload_id}", headers=headers, timeout=REQUEST_TIMEOUT
-        )
-        response.raise_for_status()
-        upload = response.json()["data"]
-        if on_poll is not None:
-            on_poll(waited, max_wait)
-        if not upload["process_running"]:
-            if upload.get("process_status") == "FAILURE":
-                detail = upload.get("last_status_message") or "no message from NOMAD"
-                raise RuntimeError(f"NOMAD could not process {filename}: {detail}")
-            return
-    raise TimeoutError(f"processing of {filename} did not finish within {int(max_wait)} s")
-
-
-def download_raw_file(url, token, upload_id, path):
-    """Bytes of one raw file of an upload. `path` is relative to the upload's raw folder, as
-    NOMAD stores it in file references such as an SEM entry's data.detector_data. Raises
-    requests.HTTPError when the file cannot be fetched."""
-    response = SESSION.get(
-        f"{url}/uploads/{upload_id}/raw/{quote(path, safe='/')}",
-        headers={"Authorization": f"Bearer {token}"},
-        timeout=REQUEST_TIMEOUT,
-    )
-    response.raise_for_status()
-    return response.content
 
 
 def get_sample_entry_links(url, token, sample_ids):
