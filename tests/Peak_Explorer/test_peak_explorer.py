@@ -609,7 +609,7 @@ def test_absorbance_is_minus_log_of_transmission_over_reference(dm, cfg, tmp_pat
     _write_h5(path, cfg)
     data, *_ = dm.H5DataLoader().load_h5_data("absorbance_raw", str(path))
     assert np.allclose(data[0], 0.0)
-    assert np.allclose(data[-1], np.log(2))
+    assert np.allclose(data[-1], np.log10(2))  # optical density, not the natural log
 
 
 def test_absorbance_reference_ignores_nan(dm, cfg, tmp_path):

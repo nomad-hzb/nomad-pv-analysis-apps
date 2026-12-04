@@ -94,8 +94,8 @@ H5_MODES = {
     "giwaxs_diamond": "GIWAXS Diamond integration",
     "transmission_raw": "Transmission raw",
     "transmission_binned": "Transmission binned & bgs",
-    "absorbance_raw": "Absorbance raw",
-    "absorbance_binned": "Absorbance binned & bgs",
+    "absorbance_raw": "Absorbance raw (log10)",
+    "absorbance_binned": "Absorbance binned & bgs (log10)",
 }
 DEFAULT_H5_MODE = "giwaxs"
 
@@ -134,6 +134,6 @@ H5_PATHS = {
     },
 }
 
-# Absorbance modes compute A = -ln(T / T_ref), where T_ref is the mean transmission
+# Absorbance modes compute A = -log10(T / T_ref) (optical density), where T_ref is the mean transmission
 # spectrum over this time window (inclusive, in seconds).
 ABSORBANCE_REFERENCE_WINDOW = (1, 6)
