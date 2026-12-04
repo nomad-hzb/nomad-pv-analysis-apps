@@ -199,53 +199,43 @@ def test_extract_material_rows_prefers_real_nomad_cas_over_static_table():
 # ---------------------------------------------------------------------------
 
 
-def test_fetch_samples_per_batch(mocker):
-    mock_get_ids = mocker.patch("hysprint_utils.api_calls.get_ids_in_batch")
-    mock_get_ids.side_effect = lambda url, token, batch_ids: [
-        f"{batch_ids[0]}_S1",
-        f"{batch_ids[0]}_S2",
-    ]
+def _batch_entry(name, *sample_ids, extra_entities=()):
+    entities = [{"lab_id": sid} for sid in sample_ids] + list(extra_entities)
+    return {"archive": {"data": {"lab_id": name, "entities": entities}}}
 
+
+def test_fetch_samples_per_batch_uses_one_query(mocker):
+    query = mocker.patch(
+        "hysprint_utils.api_calls.query_all",
+        return_value=[
+            _batch_entry("Batch1", "Batch1_S1", "Batch1_S2"),
+            _batch_entry("Batch2", "Batch2_S1"),
+        ],
+    )
     result = fetch_samples_per_batch("http://x", "tok", ["Batch1", "Batch2"])
-
-    assert result == {
-        "Batch1": ["Batch1_S1", "Batch1_S2"],
-        "Batch2": ["Batch2_S1", "Batch2_S2"],
-    }
-    assert mock_get_ids.call_count == 2
+    assert result == {"Batch1": ["Batch1_S1", "Batch1_S2"], "Batch2": ["Batch2_S1"]}
+    assert query.call_count == 1
 
 
-def test_fetch_samples_per_batch_skips_batch_that_raises_assertion_error(mocker):
-    mock_get_ids = mocker.patch("hysprint_utils.api_calls.get_ids_in_batch")
-
-    def side_effect(url, token, batch_ids):
-        if batch_ids == ["BadBatch"]:
-            raise AssertionError
-        return [f"{batch_ids[0]}_S1"]
-
-    mock_get_ids.side_effect = side_effect
-
-    result = fetch_samples_per_batch("http://x", "tok", ["GoodBatch", "BadBatch"])
-
-    assert result == {"GoodBatch": ["GoodBatch_S1"]}
+def test_fetch_samples_per_batch_keeps_a_batch_with_a_malformed_entity(mocker):
+    """A full scan of a live instance found "entities" items without a lab_id; the batch
+    used to be dropped from the cost report, now only that item is skipped."""
+    mocker.patch(
+        "hysprint_utils.api_calls.query_all",
+        return_value=[_batch_entry("Odd", "Odd_S1", extra_entities=[{"name": "no id"}])],
+    )
+    assert fetch_samples_per_batch("http://x", "tok", ["Odd"]) == {"Odd": ["Odd_S1"]}
 
 
-def test_fetch_samples_per_batch_skips_batch_that_raises_key_error(mocker):
-    """Confirmed against a full scan of every real batch on a live instance:
-    malformed/legacy batch data can make get_ids_in_batch raise KeyError
-    (an "entities" item missing "lab_id"), not just AssertionError."""
-    mock_get_ids = mocker.patch("hysprint_utils.api_calls.get_ids_in_batch")
-
-    def side_effect(url, token, batch_ids):
-        if batch_ids == ["MalformedBatch"]:
-            raise KeyError("lab_id")
-        return [f"{batch_ids[0]}_S1"]
-
-    mock_get_ids.side_effect = side_effect
-
-    result = fetch_samples_per_batch("http://x", "tok", ["GoodBatch", "MalformedBatch"])
-
-    assert result == {"GoodBatch": ["GoodBatch_S1"]}
+def test_fetch_samples_per_batch_merges_duplicate_names_and_skips_missing(mocker, caplog):
+    mocker.patch(
+        "hysprint_utils.api_calls.query_all",
+        return_value=[_batch_entry("Dup", "S1"), _batch_entry("Dup", "S1", "S2")],
+    )
+    with caplog.at_level("WARNING"):
+        result = fetch_samples_per_batch("http://x", "tok", ["Dup", "Gone"])
+    assert result == {"Dup": ["S1", "S2"]}
+    assert "Dup" in caplog.text and "Gone" in caplog.text
 
 
 def test_fetch_process_entries_keeps_full_samples_list_and_filters_unpositioned(mocker):

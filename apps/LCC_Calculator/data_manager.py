@@ -387,29 +387,15 @@ def extract_material_rows(
 
 
 def fetch_samples_per_batch(url: str, token: str, batch_ids: list[str]) -> dict[str, list[str]]:
-    """Map each batch id to its own sample ids.
+    """Map each batch id to its own sample ids, in one query (shared get_ids_per_batch).
 
-    hysprint_utils.api_calls.get_ids_in_batch returns one flat list across
-    all requested batches, which loses the per-batch grouping this app
-    needs (batch sample counts, per-sample cost allocation) - so batches
-    are queried one at a time here instead. Confirmed against a full scan
-    of every real batch on this instance that a handful of batches trip
-    get_ids_in_batch up in more than one way - an AssertionError (its
-    "exactly one batch record" check failing on a stale/unusual batch
-    entry) and a KeyError (an "entities" item missing "lab_id" entirely,
-    from malformed/legacy batch data). Either would otherwise crash the
-    whole scan over one unrelated bad batch - such a batch is skipped
-    (logged), not fatal.
+    It tolerates the unusual batch data a full scan of this instance found (an "entities"
+    item without a lab_id, duplicate batch names) instead of dropping the batch; a batch
+    NOMAD does not return is missing from the result and logged.
     """
-    from hysprint_utils.api_calls import get_ids_in_batch
+    from hysprint_utils.api_calls import get_ids_per_batch
 
-    result: dict[str, list[str]] = {}
-    for batch_id in batch_ids:
-        try:
-            result[batch_id] = get_ids_in_batch(url, token, [batch_id])
-        except (AssertionError, KeyError):
-            logger.warning("Skipping batch %s - could not resolve its samples via NOMAD.", batch_id)
-    return result
+    return get_ids_per_batch(url, token, batch_ids)
 
 
 # NOMAD's search backend caps how many terms an :any query clause can hold

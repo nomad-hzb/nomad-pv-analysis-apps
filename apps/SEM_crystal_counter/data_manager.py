@@ -26,7 +26,7 @@ import training_log
 
 from hysprint_utils.api_calls import (
     download_raw_file,
-    get_all_eqe,
+    get_all_of_type,
     get_ids_in_batch,
     get_sample_description,
 )
@@ -134,7 +134,7 @@ class SemDataManager:
         if not sample_ids:
             return 0
         descriptions = get_sample_description(self._url, self._token, list(sample_ids))
-        raw = get_all_eqe(self._url, self._token, sample_ids, eqe_type=MEASUREMENT_TYPE)
+        raw = get_all_of_type(self._url, self._token, sample_ids, MEASUREMENT_TYPE)
         files = [
             (sample_id, data, meta, path)
             for sample_id, entries in raw.items()

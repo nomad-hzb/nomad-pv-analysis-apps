@@ -24,7 +24,7 @@ from hysprint_utils.api_calls import (
     query_all,
 )
 from hysprint_utils.api_calls import (
-    get_all_eqe as _get_all_trpl,
+    get_all_of_type as _get_all_trpl,
 )
 from hysprint_utils.config import ENTRY_TYPES
 from hysprint_utils.error_handler import ErrorHandler
@@ -119,7 +119,7 @@ class TRPLDataManager:
         sample_ids = get_ids_in_batch(self._url, self._token, batch_ids)
         if sample_ids:
             descriptions = get_sample_description(self._url, self._token, list(sample_ids))
-            raw = _get_all_trpl(self._url, self._token, sample_ids, eqe_type=MEASUREMENT_TYPE)
+            raw = _get_all_trpl(self._url, self._token, sample_ids, MEASUREMENT_TYPE)
         else:
             raw, descriptions = {}, {}
 
