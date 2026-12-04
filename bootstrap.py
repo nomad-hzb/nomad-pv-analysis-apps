@@ -191,7 +191,58 @@ PIP_RETRIES = 1
 PIP_INSTALL_TIMEOUT_S = 600
 
 
+def _normalized(name: str) -> str:
+    """A distribution name as pip compares it (PEP 503)."""
+    return re.sub(r"[-_.]+", "-", name).lower()
+
+
+def _constraint_lines() -> list[str]:
+    """Versions pip has to keep to: every installed package stays at its version, and a package
+    that is not installed yet comes in the version constraints.txt names.
+
+    So an app that brings a new dependency cannot change what NOMAD or another app runs on.
+    Packages installed from a folder or a git URL are left out: the apps themselves, shared/ and
+    the tracked tags change version on purpose."""
+    installed = set()
+    lines = []
+    for dist in importlib.metadata.distributions():
+        name, version = dist.metadata["Name"], dist.version
+        if not name or not version or _normalized(name) in installed:
+            continue
+        installed.add(_normalized(name))
+        if dist.read_text("direct_url.json") is None:
+            lines.append(f"{name}=={version}")
+    listed = REPO_ROOT / "constraints.txt"
+    if listed.is_file():
+        for line in listed.read_text(encoding="utf-8").splitlines():
+            pin = line.partition("#")[0].strip()
+            if pin and _normalized(pin.partition("==")[0]) not in installed:
+                lines.append(pin)
+    return lines
+
+
 def _pip_install(target: Path | str) -> tuple[int, str]:
+    """Install target within _constraint_lines, returning pip's exit code and output.
+
+    If no set of versions fits them, it is installed without them, as a warning says: an app that
+    needs a newer package still starts. pip reports an unreachable index as the same conflict, but
+    then it has also warned about a connection it retried; a second run would only wait again."""
+    try:
+        constraints = "\n".join(_constraint_lines())
+    except Exception as error:  # noqa: BLE001 - a broken package must not stop the app
+        logger.warning("installing %s without fixed versions: %s", target, error)
+        constraints = ""
+    with tempfile.TemporaryDirectory(prefix="hysprint-bootstrap-") as folder:
+        path = Path(folder) / "constraints.txt"
+        path.write_text(constraints, encoding="utf-8")
+        returncode, output = _run_pip_install(target, ["-c", str(path)])
+    if returncode == 0 or "ResolutionImpossible" not in output or "Retrying (" in output:
+        return returncode, output
+    logger.warning("%s does not fit the fixed versions; installing without them", target)
+    return _run_pip_install(target)
+
+
+def _run_pip_install(target: Path | str, extra_args: list[str] | None = None) -> tuple[int, str]:
     """Install target (a directory or a requirement string), returning pip's exit code and
     its combined output. An install that runs past PIP_INSTALL_TIMEOUT_S is stopped and
     reported as failed (exit code 1), which every caller already handles.
@@ -215,6 +266,7 @@ def _pip_install(target: Path | str) -> tuple[int, str]:
                 "--retries",
                 str(PIP_RETRIES),
                 *_build_isolation_args(),
+                *(extra_args or []),
                 str(target),
             ],
             capture_output=True,

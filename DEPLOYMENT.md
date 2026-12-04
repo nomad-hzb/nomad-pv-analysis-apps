@@ -456,6 +456,18 @@ those lists were inert at runtime - which is how `ISA_Previewer` came to fail
 with `ModuleNotFoundError: No module named 'insitu_analyser'` on a fresh
 CE-AME container while the pin sat in its dependency list all along.
 
+**Installs do not change what is already there.** pip keeps every installed package at its
+version, so an app with a new dependency cannot change the numpy that NOMAD or another app runs
+on. Packages the image lacks (`lmfit`, `scikit-learn`, ...) come in the versions listed in
+`constraints.txt` at the repo root, the same in every container. When an app cannot work with
+these versions, bootstrap installs it without them and logs a warning. Packages installed from
+git or a folder (the apps, `shared/`, tracked tags) are not held back.
+
+After an image update, check that list: run `pip freeze` in a NORTH terminal and resolve the
+packages it names against the new versions (`pip install --dry-run -c <freeze> <packages>`). Raising
+a version in `constraints.txt` reaches a container that already has the package only after a
+restart of the server at hub/home.
+
 **Step 2 runs once per container, not once per launch** (step 3 runs on every
 launch, since pushing a tag changes nothing in `pyproject.toml`). On success bootstrap
 writes a marker into the temp directory, keyed on the app's path and the
