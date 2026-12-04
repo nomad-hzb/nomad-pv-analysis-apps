@@ -2703,3 +2703,69 @@ def test_fetch_batch_overview_without_samples_stops_after_the_lookup(monkeypatch
     assert overview.sample_ids == [] and overview.variation is None
     assert overview.entry_links == {}
     assert [c[0] for c in calls] == ["ids", "ids"]
+
+
+# --- 2026-12 re-check: M2, M3, M8, M10, L3 ---
+
+
+def test_get_categorical_columns_compares_with_samples_not_rows():
+    # "All Points": two rows per sample, so a per-sample label has fewer values than rows
+    df = pd.DataFrame(
+        {
+            "sample_id": ["S1", "S1", "S2", "S2", "S3", "S3"],
+            "label": ["a", "a", "b", "b", "c", "c"],
+            "material": ["A", "A", "A", "A", "B", "B"],
+            "name": ["n1", "n1", "n1", "n1", "n2", "n2"],
+            "batch_spin_coating": ["B1", "B1", "B1", "B1", "B2", "B2"],
+        }
+    )
+    assert get_categorical_columns(df) == ["material"]
+
+
+def test_find_pareto_front_keeps_identical_points_on_the_front():
+    df = pd.DataFrame({"a": [1.0, 1.0, 0.5, 0.2], "b": [1.0, 1.0, 0.5, 0.1]})
+    flags = find_pareto_front(df, "a", "b")["result_df"]["is_pareto_optimal"].tolist()
+    assert flags == [True, True, False, False]
+
+
+def test_pareto_and_outliers_count_samples_and_rows_apart():
+    df = _pixel_metadata_df()
+    df["eff2"] = df["eff"] * -1 + 0.1
+    pareto = find_pareto_front(df, "eff", "eff2")
+    assert (pareto["n_rows"], pareto["n_samples"]) == (18, 6)
+    outliers = detect_outliers(df, ["p1", "p2", "eff"])
+    assert (outliers["n_rows"], outliers["n_samples"]) == (18, 6)
+
+
+def test_boxplot_data_follows_the_aggregation_choice():
+    df = pd.DataFrame(
+        {"sample_id": ["S1", "S1", "S2", "S2"], "g": ["A", "A", "B", "B"], "y": [1.0, 3.0, 5, 7]}
+    )
+    pmgr = _plot_manager()
+    mean_df, *_ = pmgr.prepare_plot_data(df, "g", "y", None, "Mean", plot_type="Boxplot")
+    assert sorted(mean_df["y"]) == [2.0, 6.0]
+    all_df, *_ = pmgr.prepare_plot_data(df, "g", "y", None, "All Points", plot_type="Boxplot")
+    assert len(all_df) == 4
+    # a category that varies within a sample keeps all its groups
+    df["g"] = ["Reverse", "Forward"] * 2
+    by_scan, *_ = pmgr.prepare_plot_data(df, "g", "y", None, "Mean", plot_type="Boxplot")
+    assert by_scan.groupby("g")["y"].apply(sorted).to_dict() == {
+        "Forward": [3.0, 7.0],
+        "Reverse": [1.0, 5.0],
+    }
+
+
+def test_bo_search_space_rows_restart_when_the_observed_range_changes():
+    gui = GUIManager()
+    row = {"col": "speed", "min": 1000.0, "max": 3000.0, "integer": True}
+    gui.set_bo_search_space([row])
+    gui.bo_search_space_box.children[0]._bo_widgets[0].value = 1500.0  # user narrows min
+    gui.set_bo_search_space([row])  # same data (Recalculate): the entry stays
+    assert gui.get_bo_search_space()["speed"]["min"] == 1500.0
+    gui.set_bo_search_space([{**row, "min": 500.0, "max": 6000.0}])  # other batches
+    assert gui.get_bo_search_space()["speed"] == {
+        "min": 500.0,
+        "max": 6000.0,
+        "integer": True,
+        "fixed": None,
+    }

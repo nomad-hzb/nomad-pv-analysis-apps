@@ -1199,14 +1199,17 @@ class GUIManager:
             defaults: list of {"col", "min", "max", "integer"} dicts (observed
                 range and detected integer-ness), optionally with "measured"
                 (start fixed, at "median") for logged conditions. A column already shown keeps
-                whatever the user entered, matching set_analysis_columns'
-                preserve-or-default pattern.
+                whatever the user entered while its observed range is unchanged (Recalculate,
+                other checked columns); after loading other batches it starts from the new
+                range.
         """
         previous = {row._bo_col: row for row in self.bo_search_space_box.children}
         rows = []
         for d in defaults:
-            if d["col"] in previous:
-                rows.append(previous[d["col"]])
+            observed = (d.get("min"), d.get("max"), tuple(d.get("levels") or ()))
+            kept = previous.get(d["col"])
+            if kept is not None and getattr(kept, "_bo_observed", None) == observed:
+                rows.append(kept)
                 continue
             if d.get("levels") is not None:
                 label = widgets.Label(d["col"], layout={"width": "220px"})
@@ -1219,6 +1222,7 @@ class GUIManager:
                 )
                 row = widgets.HBox([label, level])
                 row._bo_col = d["col"]
+                row._bo_observed = observed
                 row._bo_widgets = (level,)
                 rows.append(row)
                 continue
@@ -1255,6 +1259,7 @@ class GUIManager:
             )
             row = widgets.HBox([label, min_box, max_box, integer_box, fix_box, fix_value])
             row._bo_col = d["col"]
+            row._bo_observed = observed
             row._bo_widgets = (min_box, max_box, integer_box, fix_box, fix_value)
             rows.append(row)
         self.bo_search_space_box.children = rows
