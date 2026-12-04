@@ -64,7 +64,7 @@ One set of filters for **every tab after this one**. They only take effect when 
   falls back to a scatter plot with a message, unless you tick *Bin numeric X into groups* and
   choose the number of *Bins*).
 - *Data Display*: *All Points* (every measurement is a point, for example every pixel), or *Mean*,
-  *Max*, *Min*, *Median* per sample.
+  *Max*, *Min*, *Median* per sample (box plots too: per sample and X category).
 - *Color Scale* chooses the colour map or a single colour.
 - *Create Plot* draws it, with statistics below it. Clicking a point shows a link to that
   sample's entry in NOMAD. *Download CSV* saves the plotted data. *Show plot data for debugging*
@@ -130,7 +130,8 @@ scale target* and *Correct for batch offsets*, and click *Suggest Next Experimen
 process is fitted to your samples; 8192 candidates inside the search space are scored by expected
 improvement and a batch of suggestions is picked (Kriging Believer method), with the predicted
 value and its range. With many parameters the table of suggestions scrolls sideways. A model check plot (leave-one-sample-out) tells how far the model can be
-trusted. Optional parts: *Search space* (range, integer or fixed value per parameter),
+trusted. Optional parts: *Search space* (range, integer or fixed value per parameter; your entries
+stay until the data's own range changes, for example after loading other batches),
 *Constraints* (up to two other results that must stay within a limit) and *Second objective*
 (trade off against another result). It is a single-shot suggester: it does not remember earlier
 rounds, so run it again after each new batch of measurements. The fold-out *How are the
