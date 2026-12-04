@@ -538,8 +538,9 @@ def erfc_params(power, times, initial_values=None):
 
     # T80* from the linear part alone (PCE0 - k*t = 0.8*PCE0), ignoring the
     # erfc envelope - a distinct, pre-existing secondary figure of merit,
-    # not this model's main T80.
-    T80_linear = (0.2 * PCE0) / k if k != 0 else None
+    # not this model's main T80. Only a decaying trend (k > 0) ever reaches 80 %; a flat or
+    # rising one gave a negative time.
+    T80_linear = (0.2 * PCE0) / k if k > 0 else None
 
     PCE_1000h = pce_after_1000h(times, power, model_at)
     ley_end = T80 if np.isfinite(T80) else times[-1]

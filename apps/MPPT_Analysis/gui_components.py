@@ -23,7 +23,7 @@ from hysprint_utils.table_utils import keep_text_as_text
 
 logger = logging.getLogger(__name__)
 
-APP_VERSION = "0.7.3"
+APP_VERSION = "0.7.4"
 
 
 def _html_float_format(value):
@@ -783,7 +783,7 @@ class GUIComponents:
                         include=[np.number]
                     ).columns
                     if len(numerical_cols) > 0:
-                        stats_df = self.app_state.fit_results[numerical_cols].describe()
+                        stats_df = self.app_state.fit_statistics()
                         display(
                             HTML(
                                 '<div style="overflow-x:auto;">'
@@ -1040,17 +1040,23 @@ class GUIComponents:
             write_button.disabled = False
             with write_status:
                 write_status.clear_output()
-                if not self.app_state.fitted_curves_data:
-                    print("⚠️ No fitted curves to write.")
+                fits, left_out = self.data_manager.select_fits_to_write(
+                    self.app_state.fitted_curves_data, self._selected_curve_keys()
+                )
+                if not fits:
+                    print("⚠️ No fitted curves among the selected measurements to write.")
                     return
-                print("🔄 Writing fit results to NOMAD...")
+                print("🔄 Writing fit results to NOMAD and reading them back...")
                 computed_by = f"MPPT_Analysis v{APP_VERSION} ({os.environ.get('NOMAD_CLIENT_USER', 'unknown user')})"
                 outcomes = self.data_manager.write_fit_results_to_nomad(
-                    self.app_state.data.get("entries"),
-                    self.app_state.fitted_curves_data,
-                    computed_by,
+                    self.app_state.data.get("entries"), fits, computed_by
                 )
                 write_status.clear_output()
+                if left_out:
+                    print(
+                        f"ℹ️ {left_out} fit(s) of measurements that are no longer selected "
+                        "were not written."
+                    )
                 for outcome in outcomes:
                     icon = "✅" if outcome["success"] else "❌"
                     print(
@@ -1523,7 +1529,7 @@ class GUIComponents:
         """Add statistical summary to Excel"""
         numerical_cols = self.app_state.fit_results.select_dtypes(include=[np.number]).columns
         if len(numerical_cols) > 0:
-            stats_df = self.app_state.fit_results[numerical_cols].describe()
+            stats_df = self.app_state.fit_statistics()
             stats_df.to_excel(writer, sheet_name="Statistical_Summary")
 
     def _add_sample_info_sheet(self, writer):

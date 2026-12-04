@@ -5,6 +5,7 @@ Data management functions for MPPT Analysis App
 import json
 import logging
 import math
+import time
 import warnings
 from datetime import datetime, timezone
 
@@ -364,6 +365,32 @@ def _resample_fit_curve(lmfit_result, time_h):
     indep_var = lmfit_result.model.independent_vars[0]
     resample_power = lmfit_result.eval(params=lmfit_result.params, **{indep_var: resample_time_h})
     return resample_time_h * 3600, np.asarray(resample_power)
+
+
+READ_BACK_PAUSE_S = 2.0
+
+
+def read_back_fit_times(url, token, entry_ids):
+    """{entry_id: results/0 fit_computed_at} as NOMAD holds it now (missing ones absent)."""
+    rows = query_all(
+        url,
+        token,
+        "entries/archive/query",
+        {
+            "required": {"metadata": {"entry_id": "*"}, "data": {"results": "*"}},
+            "owner": "visible",
+            "query": {"entry_id:any": list(entry_ids)},
+            "pagination": {"page_size": 100},
+        },
+    )
+    stored = {}
+    for row in rows:
+        archive = row.get("archive", {})
+        results = archive.get("data", {}).get("results") or [{}]
+        entry_id = archive.get("metadata", {}).get("entry_id")
+        if entry_id:
+            stored[entry_id] = results[0].get("fit_computed_at")
+    return stored
 
 
 class DataManager:
@@ -861,7 +888,46 @@ class DataManager:
 
         return changes
 
-    def write_fit_results_to_nomad(self, entries_data, fits_by_key, computed_by):
+    @staticmethod
+    def select_fits_to_write(fits_by_key, selected_keys):
+        """The fits of the currently selected measurements only, and how many were left out.
+
+        Fits stay in memory when a sample is deselected afterwards; writing them anyway put
+        results into NOMAD for samples the user no longer had in view."""
+        wanted = set(selected_keys)
+        chosen = {key: fit for key, fit in fits_by_key.items() if key in wanted}
+        return chosen, len(fits_by_key) - len(chosen)
+
+    def confirm_written_fits(self, outcomes, computed_at, attempts=5):
+        """Read the written entries back and mark each successful write as confirmed when
+        NOMAD returns this write's fit_computed_at in results/0. NOMAD reprocesses an edited
+        entry in the background, so it asks a few times before calling a write unconfirmed.
+        An unconfirmed write is not a failure: the message says to check again later."""
+        pending = {o["entry_id"]: o for o in outcomes if o.get("success") and o.get("entry_id")}
+        for attempt in range(attempts):
+            if not pending:
+                break
+            if attempt:
+                time.sleep(READ_BACK_PAUSE_S)
+            try:
+                stored = read_back_fit_times(self.url, self.token, list(pending))
+            except requests.RequestException:
+                logger.warning("Read-back of the written fits failed", exc_info=True)
+                break
+            for entry_id, stored_at in stored.items():
+                if entry_id in pending and stored_at == computed_at:
+                    pending.pop(entry_id)["confirmed"] = True
+        for outcome in outcomes:
+            if outcome.get("success") and outcome.get("entry_id"):
+                outcome.setdefault("confirmed", False)
+                if not outcome["confirmed"]:
+                    outcome["message"] = (
+                        "Written; NOMAD has not shown the new values yet (still processing). "
+                        "Reload the batch later to check."
+                    )
+        return outcomes
+
+    def write_fit_results_to_nomad(self, entries_data, fits_by_key, computed_by, confirm=True):
         """Push a set of accepted fits back into their NOMAD entries.
 
         fits_by_key: {(sample_id, curve_id): fit_dict} - fit_dict as returned
@@ -875,7 +941,7 @@ class DataManager:
         with a different model would linger, misrepresenting the current fit.
 
         Returns a list of {"sample_id", "curve_id", "success", "message",
-        "nomad_url"} - one entry per (sample_id, curve_id), attempted
+        "nomad_url", "entry_id", "confirmed"} - one entry per (sample_id, curve_id), attempted
         unconditionally; the caller surfaces "message" as-is (NOMAD's own
         error detail on failure, or a local reason when there's no entry_id
         to write to). "nomad_url" links to the entry's fitted results in the
@@ -926,8 +992,9 @@ class DataManager:
                         "sample_id": sample_id,
                         "curve_id": curve_id,
                         "success": True,
-                        "message": "OK",
+                        "message": "OK (confirmed by reading it back)",
                         "nomad_url": self._entry_gui_url(upload_id, entry_id),
+                        "entry_id": entry_id,
                     }
                 )
             except requests.HTTPError as exc:
@@ -962,6 +1029,8 @@ class DataManager:
                     }
                 )
 
+        if confirm:
+            self.confirm_written_fits(outcomes, computed_at)
         return outcomes
 
     def get_selected_curve_data(
