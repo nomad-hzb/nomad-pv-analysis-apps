@@ -266,7 +266,7 @@ class SampleDataExplorer(AnalysisDataHandlersMixin, AnalysisHandlersMixin):
                 }
             )
         for col in self.gui.get_checked_categorical_columns():
-            if col == "batch" or col not in self.analysis_df.columns:
+            if col == "batch" or col.startswith("batch_") or col not in self.analysis_df.columns:
                 continue
             levels = sorted(self.analysis_df[col].dropna().astype(str).unique())
             if len(levels) > 1:

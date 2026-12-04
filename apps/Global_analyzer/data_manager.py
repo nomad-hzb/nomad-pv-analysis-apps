@@ -343,6 +343,10 @@ def samples_with_several_rows(df: Optional[pd.DataFrame]) -> List[str]:
     return sorted(counts[counts > 1].index.astype(str))
 
 
+# Free-text or per-sample metadata: never a grouping variable
+_NOT_GROUPING_COLUMNS = {"lab_id", "name", "description", "data_file", "location", "operator"}
+
+
 def get_categorical_columns(df: pd.DataFrame, exclude: Optional[List[str]] = None) -> List[str]:
     """Object-dtype columns of df with more than one but fewer than len(df)
     distinct values - real grouping variables, not identifiers (all-unique)
@@ -355,7 +359,10 @@ def get_categorical_columns(df: pd.DataFrame, exclude: Optional[List[str]] = Non
     than raising - it can't be a grouping variable regardless.
     """
     exclude = set(exclude) if exclude else {"sample_id"}
-    n_rows = len(df)
+    exclude |= _NOT_GROUPING_COLUMNS
+    # under "All Points" a sample has several rows, so a per-sample identifier has fewer
+    # distinct values than rows: compare with the samples
+    n_rows = df["sample_id"].nunique() if "sample_id" in df.columns else len(df)
     categorical_cols = []
     # object and string dtypes alike (pandas 3 stops counting str as "object")
     text_dtypes = [
@@ -364,7 +371,7 @@ def get_categorical_columns(df: pd.DataFrame, exclude: Optional[List[str]] = Non
         if pd.api.types.is_object_dtype(df[c]) or isinstance(df[c].dtype, pd.StringDtype)
     ]
     for col in text_dtypes:
-        if col in exclude:
+        if col in exclude or col.startswith("batch_"):  # batch_<type>: merge copies of batch
             continue
         try:
             n_unique = df[col].nunique()
@@ -707,7 +714,9 @@ class DataManager:
                         metadata_df["batch"] = metadata_df["sample_id"].apply(self.batch_for_sample)
                         self.current_metadata[measurement_type] = metadata_df
             except Exception:
-                logger.debug("Batch column not added to the metadata", exc_info=True)
+                logger.warning(
+                    "Loading %s metadata failed; it is left out", measurement_type, exc_info=True
+                )
 
         logger.debug("Metadata loaded. Results will be loaded on-demand (lazy loading).")
         # Note: Results are now loaded via get_measurement_data() when actually needed

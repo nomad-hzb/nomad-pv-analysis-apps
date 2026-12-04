@@ -142,10 +142,13 @@ def find_pareto_front(
     order = np.lexsort((-b, -a))
     is_pareto = np.zeros(len(model_df), dtype=bool)
     best_b_so_far = -np.inf
+    last_front = None
     for idx in order:
-        if b[idx] > best_b_so_far:
+        # an exact copy of the last front point is not dominated by it: it is on the front too
+        if b[idx] > best_b_so_far or (a[idx], b[idx]) == last_front:
             is_pareto[idx] = True
             best_b_so_far = b[idx]
+            last_front = (a[idx], b[idx])
 
     result_df = model_df.copy()
     result_df["is_pareto_optimal"] = is_pareto
@@ -161,10 +164,16 @@ def find_pareto_front(
     return {
         "target_a": target_a,
         "target_b": target_b,
-        "n_samples": len(model_df),
+        "n_rows": len(model_df),
+        "n_samples": _n_samples(model_df),
         "n_on_front": int(is_pareto.sum()),
         "result_df": result_df,
     }
+
+
+def _n_samples(frame: pd.DataFrame) -> int:
+    """Distinct samples in frame (its rows if it has no sample_id)."""
+    return int(frame["sample_id"].nunique()) if "sample_id" in frame.columns else len(frame)
 
 
 def detect_outliers(df: pd.DataFrame, feature_cols: list, contamination: float = 0.05) -> dict:
@@ -212,7 +221,8 @@ def detect_outliers(df: pd.DataFrame, feature_cols: list, contamination: float =
 
     return {
         "feature_cols": usable_cols,
-        "n_samples": len(model_df),
+        "n_rows": len(model_df),
+        "n_samples": _n_samples(result_df),
         "n_outliers": n_outliers,
         "result_df": result_df,
     }

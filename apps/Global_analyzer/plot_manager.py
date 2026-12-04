@@ -232,13 +232,9 @@ class PlotManager:
         # Handle list-valued cells (multiple pixels per measurement)
         plot_df = self._handle_list_values(plot_df, x_col, y_col, aggregation)
 
-        # Aggregate multiple rows per sample_id (Option A: one point per sample)
-        # Skip for Boxplot — boxplot needs raw spread, and skip for 'All Points'
-        if (
-            aggregation != "All Points"
-            and plot_type == "Scatter"
-            and "sample_id" in plot_df.columns
-        ):
+        # One point per sample_id unless "All Points": scatter and box plots alike, so a box
+        # shows the spread over samples and a sample with many pixels does not weigh more
+        if aggregation != "All Points" and "sample_id" in plot_df.columns:
             plot_df = self._aggregate_by_sample(
                 plot_df, x_col, y_col, color_col_resolved, aggregation
             )
@@ -361,15 +357,21 @@ class PlotManager:
     ) -> pd.DataFrame:
         """
         Aggregate multiple rows per sample_id into one row per sample.
-        Numeric columns use the chosen method; non-numeric take the first value.
+        Numeric columns use the chosen method; non-numeric take the first value. A
+        non-numeric X stays a group of its own: it can vary within a sample (scan direction,
+        cell), and taking the first value would drop the other groups.
         """
         agg_func_map = {"Mean": "mean", "Max": "max", "Min": "min", "Median": "median"}
         agg_func = agg_func_map.get(aggregation, "mean")
 
+        keys = ["sample_id"]
+        if x_col != "sample_id" and not pd.api.types.is_numeric_dtype(df[x_col]):
+            keys.append(x_col)
+
         cols = list(df.columns)
         agg_dict = {}
         for c in cols:
-            if c == "sample_id":
+            if c in keys:
                 continue
             if pd.api.types.is_numeric_dtype(df[c]):
                 agg_dict[c] = agg_func
@@ -379,7 +381,7 @@ class PlotManager:
         if not agg_dict:
             return df
 
-        result = df.groupby("sample_id", as_index=False).agg(agg_dict)
+        result = df.groupby(keys, as_index=False).agg(agg_dict)
         logger.debug(
             "_aggregate_by_sample: %d rows -> %d rows (method=%s)",
             len(df),

@@ -798,8 +798,8 @@ class AnalysisHandlersMixin:
 
             summary = (
                 f"### Pareto front: {direction_a} `{target_a}` vs {direction_b} `{target_b}`\n\n"
-                f"- Samples used: **{result['n_samples']}**\n"
-                f"- Samples on the front: **{result['n_on_front']}**\n"
+                f"- Samples used: **{result['n_samples']}**{_rows_note(result)}\n"
+                f"- Points on the front: **{result['n_on_front']}**\n"
             )
             ipy_display(Markdown(summary))
             self.plot_manager.create_pareto_front_plot(result["result_df"], target_a, target_b)
@@ -845,8 +845,8 @@ class AnalysisHandlersMixin:
                 )
             except ValueError:
                 print(
-                    f"✓ Found {result['n_outliers']} outlier(s) out of {result['n_samples']} "
-                    "samples, but there aren't enough varying parameters to plot a 2D "
+                    f"✓ Found {result['n_outliers']} outlier(s) out of {result['n_rows']} "
+                    "rows, but there aren't enough varying parameters to plot a 2D "
                     "PCA view."
                 )
                 outlier_ids = result["result_df"].loc[
@@ -857,7 +857,8 @@ class AnalysisHandlersMixin:
 
             summary = (
                 f"### Outlier detection over {len(result['feature_cols'])} checked parameters\n\n"
-                f"- Rows checked: **{result['n_samples']}** (each measurement row on its own)\n"
+                f"- Samples checked: **{result['n_samples']}**{_rows_note(result)}, "
+                "each measurement row on its own\n"
                 f"- Outliers flagged: **{result['n_outliers']}** "
                 f"(contamination={contamination:.2f})\n"
             )
