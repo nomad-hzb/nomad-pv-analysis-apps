@@ -130,6 +130,21 @@ def rows_matching(frame, reference, columns):
     return frame[pd.MultiIndex.from_frame(frame[columns]).isin(wanted)].copy()
 
 
+def curves_of_measurements(curves, jv_rows):
+    """The voltage and current rows of exactly the measurements in jv_rows, by measurement
+    number. A device measured twice has two numbers, so a scan that was filtered out does not
+    come back through its twin. Tables without the number match on what identifies a scan."""
+    for columns in (
+        ["measurement"],
+        [*CURVE_KEY_COLUMNS, "status"],
+        CURVE_KEY_COLUMNS,
+        ["sample", "cell", "direction", "ilum"],
+    ):
+        if set(columns) <= set(curves.columns) and set(columns) <= set(jv_rows.columns):
+            return rows_matching(curves, jv_rows, columns)
+    return curves.iloc[0:0].copy()
+
+
 class DataManager:
     """Main data management class for JV analysis application"""
 
@@ -317,6 +332,7 @@ class DataManager:
             "ilum",
             "status",
             "sample_id",
+            "measurement",
         ]
         columns_cur = [
             "index",
@@ -329,6 +345,7 @@ class DataManager:
             "ilum",
             "sample_id",
             "status",
+            "measurement",
         ]
 
         max_data_points = 0
@@ -394,7 +411,8 @@ class DataManager:
                     except (ValidationError, KeyError, TypeError) as exc:
                         problem(sid, "skipped an invalid curve (%s)" % exc)
                         continue
-                    rows_jvc.append(list(validated_row.model_dump().values()))
+                    measurement = len(rows_jvc)  # one number per scan, shared by its curves
+                    rows_jvc.append([*validated_row.model_dump().values(), measurement])
 
                     for variable, values in (
                         ("Voltage (V)", c["voltage"]),
@@ -412,6 +430,7 @@ class DataManager:
                                 illum,
                                 sid,
                                 status,
+                                measurement,
                             ]
                             + list(values)
                             + [None] * (max_data_points - len(values))
@@ -427,7 +446,7 @@ class DataManager:
         """Create curves data that exactly matches filtered JV data using sample_id"""
         if not hasattr(self, "data") or "curves" not in self.data or filtered_jv_df.empty:
             return pd.DataFrame()
-        return rows_matching(self.data["curves"], filtered_jv_df, CURVE_KEY_COLUMNS)
+        return curves_of_measurements(self.data["curves"], filtered_jv_df)
 
     def _process_sample_info(self, identifiers):
         """Process sample information and create identifiers with enhanced deduplication"""

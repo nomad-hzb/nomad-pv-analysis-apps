@@ -8,7 +8,6 @@ import logging
 import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
-from data_manager import CURVE_KEY_COLUMNS, rows_matching
 from plotly.subplots import make_subplots
 
 logger = logging.getLogger(__name__)
@@ -32,29 +31,6 @@ def curve_values(curve_row):
 
 class JVCurvePlotsMixin:
     """Needs PlotManager's _extract_rgb_from_color and its parameter tables."""
-
-    def _create_matching_curves_data(self, jv_data, curves_data):
-        """Create curves data that matches specific JV measurements EXACTLY including status"""
-        if jv_data.empty:
-            return curves_data.iloc[0:0].copy()  # Return empty DataFrame with same structure
-
-        if "sample_id" in jv_data.columns and "sample_id" in curves_data.columns:
-            columns = list(CURVE_KEY_COLUMNS)
-            if "status" in jv_data.columns and "status" in curves_data.columns:
-                columns.append("status")
-        else:
-            # Fallback to sample name matching
-            columns = ["sample", "cell", "direction", "ilum"]
-        matching_curves = rows_matching(curves_data, jv_data, columns)
-
-        logger.debug(
-            "  Matched %s curve records on %s for %s JV records (%s duplicate keys)",
-            len(matching_curves),
-            columns,
-            len(jv_data),
-            int(jv_data.duplicated(columns).sum()) if set(columns) <= set(jv_data.columns) else 0,
-        )
-        return matching_curves
 
     def create_jv_best_device_plot(self, jvc_data, curves_data, colors=None, show_summary=True):  # noqa: E501
         """Plot JV curves for the best device (highest PCE) with all available measurements"""

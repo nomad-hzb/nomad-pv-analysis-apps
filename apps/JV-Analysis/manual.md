@@ -49,8 +49,9 @@ The tabs are used from left to right.
      keeps every measurement; removing all rows and clicking *Apply Filter* does the same.
      Dark measurements are always left out (also with *Skip*), with the reason "dark
      measurement": a measurement is dark when its cell name says "dark" or the status from its
-     file name is D1, D2, ... They do not enter any plot, statistic, best device or summary,
-     except the omitted plots.
+     file name is D1, D2, ... They do not enter any statistic, boxplot, best device or summary.
+     They are still drawn where you ask for every measurement: the omitted plots and the JV
+     curves of all or rejected cells.
      *Filtering Results* then gives the record counts and lists the samples the conditions
      removed measurements of. Each sample is listed once, under all the conditions its cells
      failed (groups with the most conditions first), with the number of samples in the group

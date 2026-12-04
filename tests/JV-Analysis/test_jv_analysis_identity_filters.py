@@ -112,6 +112,26 @@ def test_dark_measurements_are_left_out_even_without_filters(manager):
     assert summary == manager.generate_summary_statistics(jvc.iloc[[0]])
 
 
+def test_filtered_out_scans_do_not_come_back_through_their_twin(manager, tmp_path):
+    # the same device measured twice (same names, same status), then once in the dark
+    raw = _raw(cells=("a_Reverse_Light", "a_Reverse_Light", "a_Forward_Light", "a_Reverse_Dark"))
+    jvc, curves = manager._build_from_raw(raw, ["HZB_Batch_1_C-1"])
+    jvc["PCE(%)"] = [15.0, 45.0, 14.0, 0.0]  # the second scan fails PCE < 40
+    manager.data.update(jvc=jvc, curves=curves)
+    kept, _, _ = manager.apply_filters([("PCE(%)", "<", "40")], "Reverse", None)
+    assert kept["measurement"].tolist() == [0]
+    assert set(manager.data["filtered_curves"]["measurement"]) == {0}
+
+    figs, _ = plotting_string_action(
+        [("JV Curve", "Best device overall", "Hide JV summary")],
+        (kept, jvc, curves),
+        (manager.data["junk"], [], False, str(tmp_path), []),
+        is_voila=True,
+    )
+    drawn = [t for t in figs[0].data if "lines" in (t.mode or "")]
+    assert len(drawn) == 1
+
+
 def test_selecting_no_samples_keeps_nothing(manager):
     manager = _filtered_manager(manager)
     kept, omitted, _ = manager.apply_filters([], "Both", [])
