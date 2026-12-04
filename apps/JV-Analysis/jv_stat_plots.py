@@ -177,12 +177,13 @@ class StatPlotsMixin:
         unique_samples = data["sample"].nunique()  # noqa: F841
         unique_cells = data.groupby("sample")["cell"].nunique().sum()  # noqa: F841
 
+        # copy first: converting the caller's frame turned numeric sample names into ints for
+        # every later plot and broke matching against the (string) curve samples
+        data = data.copy()
         try:
             data["sample"] = data["sample"].astype(int)
         except ValueError:
             pass
-
-        data = data.copy()  # Don't modify original data
 
         # Handle MultiIndex if present
         if isinstance(data.columns, pd.MultiIndex):
