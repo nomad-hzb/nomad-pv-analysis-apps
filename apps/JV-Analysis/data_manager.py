@@ -16,11 +16,7 @@ import openpyxl
 import pandas as pd
 from openpyxl.utils.dataframe import dataframe_to_rows
 from pydantic import BaseModel, ValidationError, field_validator
-from utils import (
-    CURRENT_DENSITY_FLIP_NOTE,
-    flip_current_density_sign,
-    save_combined_excel_data,
-)
+from utils import DARK_REASON, dark_mask, save_combined_excel_data
 
 from hysprint_utils.api_calls import (
     get_all_JV,
@@ -132,6 +128,21 @@ def rows_matching(frame, reference, columns):
         return frame.iloc[0:0].copy()
     wanted = pd.MultiIndex.from_frame(reference[columns])
     return frame[pd.MultiIndex.from_frame(frame[columns]).isin(wanted)].copy()
+
+
+def curves_of_measurements(curves, jv_rows):
+    """The voltage and current rows of exactly the measurements in jv_rows, by measurement
+    number. A device measured twice has two numbers, so a scan that was filtered out does not
+    come back through its twin. Tables without the number match on what identifies a scan."""
+    for columns in (
+        ["measurement"],
+        [*CURVE_KEY_COLUMNS, "status"],
+        CURVE_KEY_COLUMNS,
+        ["sample", "cell", "direction", "ilum"],
+    ):
+        if set(columns) <= set(curves.columns) and set(columns) <= set(jv_rows.columns):
+            return rows_matching(curves, jv_rows, columns)
+    return curves.iloc[0:0].copy()
 
 
 class DataManager:
@@ -321,6 +332,7 @@ class DataManager:
             "ilum",
             "status",
             "sample_id",
+            "measurement",
         ]
         columns_cur = [
             "index",
@@ -333,6 +345,7 @@ class DataManager:
             "ilum",
             "sample_id",
             "status",
+            "measurement",
         ]
 
         max_data_points = 0
@@ -379,8 +392,11 @@ class DataManager:
                             pce=c["efficiency"],
                             v_mpp=c["potential_at_maximum_power_point"],
                             j_mpp=-c["current_density_at_maximun_power_point"],
-                            p_mpp=-c["potential_at_maximum_power_point"]
-                            * c["current_density_at_maximun_power_point"],
+                            # power is positive, whatever sign NOMAD gives J_mpp
+                            p_mpp=abs(
+                                c["potential_at_maximum_power_point"]
+                                * c["current_density_at_maximun_power_point"]
+                            ),
                             r_series=c.get("series_resistance"),
                             r_shunt=c.get("shunt_resistance"),
                             sample=sample_clean,
@@ -395,7 +411,8 @@ class DataManager:
                     except (ValidationError, KeyError, TypeError) as exc:
                         problem(sid, "skipped an invalid curve (%s)" % exc)
                         continue
-                    rows_jvc.append(list(validated_row.model_dump().values()))
+                    measurement = len(rows_jvc)  # one number per scan, shared by its curves
+                    rows_jvc.append([*validated_row.model_dump().values(), measurement])
 
                     for variable, values in (
                         ("Voltage (V)", c["voltage"]),
@@ -413,6 +430,7 @@ class DataManager:
                                 illum,
                                 sid,
                                 status,
+                                measurement,
                             ]
                             + list(values)
                             + [None] * (max_data_points - len(values))
@@ -428,7 +446,7 @@ class DataManager:
         """Create curves data that exactly matches filtered JV data using sample_id"""
         if not hasattr(self, "data") or "curves" not in self.data or filtered_jv_df.empty:
             return pd.DataFrame()
-        return rows_matching(self.data["curves"], filtered_jv_df, CURVE_KEY_COLUMNS)
+        return curves_of_measurements(self.data["curves"], filtered_jv_df)
 
     def _process_sample_info(self, identifiers):
         """Process sample information and create identifiers with enhanced deduplication"""
@@ -550,6 +568,12 @@ class DataManager:
         data["filter_reason"] = ""
         filtering_options = []
 
+        # Dark measurements never enter the statistics, whatever the filters (also on Skip)
+        dark = dark_mask(data)
+        data.loc[dark, "filter_reason"] += f"{DARK_REASON}, "
+        if dark.any():
+            filtering_options.append(f"{DARK_REASON}s ({int(dark.sum())} filtered)")
+
         # Apply sample/cell selection filter if provided
         sample_selection_filtered_count = 0
         if selected_items is not None:
@@ -643,6 +667,8 @@ class DataManager:
         """Generate comprehensive summary statistics"""
         if df is None:
             df = self.data.get("jvc", pd.DataFrame())
+        if not df.empty:
+            df = df[~dark_mask(df)]
 
         if df.empty:
             return "No data available for summary."
@@ -1019,22 +1045,19 @@ def build_analysis_workbook(filtered, omitted, filter_params, plot_selections, f
     """The Excel analysis export: an "All_data" sheet with the filtered rows, a
     "Filter_summary" sheet if filter_results (filter_summary of the last Apply Filter) is
     given, then one sheet (data plus statistics) per variable of every selected boxplot.
-    Jsc/J_mpp are stored negative (the raw JV-curve sign convention) and are exported as
-    magnitudes."""
+    Jsc and J_mpp are exported negative and P_mpp positive, as the app shows them everywhere."""
     wb = openpyxl.Workbook()
     wb.remove(wb.active)
-    export_data = flip_current_density_sign(filtered)
+    export_data = filtered
 
     main_sheet = wb.create_sheet(title="All_data")
-    main_sheet.append([CURRENT_DENSITY_FLIP_NOTE])
-    main_sheet.append([])
     for r in dataframe_to_rows(export_data, index=True, header=True):
         main_sheet.append(r)
     if filter_results is not None:
         write_filter_summary_sheet(wb, filter_results)
 
     filtered_info = (
-        flip_current_density_sign(omitted) if omitted is not None else pd.DataFrame(),
+        omitted if omitted is not None else pd.DataFrame(),
         filter_params,
     )
     for plot_type, option1, option2, *_ in plot_selections:

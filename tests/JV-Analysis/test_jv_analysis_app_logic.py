@@ -141,11 +141,12 @@ def test_analysis_workbook_has_a_sheet_per_boxplot_variable():
     assert sorted(wb.sheetnames[1:]) == sorted(
         f"{v}-by-condition" for v in ("Voc", "Jsc", "FF", "PCE")
     )
-    # Jsc is exported as a magnitude
+    # Jsc is exported negative, as the app shows it
     values = [row for row in wb["All_data"].iter_rows(values_only=True)]
-    header = values[2]
-    jsc = [r[header.index("Jsc(mA/cm2)")] for r in values[4:]]
-    assert all(v > 0 for v in jsc)
+    header = values[0]
+    jsc = [r[header.index("Jsc(mA/cm2)")] for r in values[2:]]
+    assert jsc
+    assert all(v < 0 for v in jsc)
 
 
 def test_analysis_workbook_has_the_filter_summary_after_all_data():

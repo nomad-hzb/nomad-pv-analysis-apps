@@ -11,7 +11,7 @@ __created__ = "August 2025"
 import logging
 from typing import ClassVar
 
-from data_manager import filter_summary
+from data_manager import curves_of_measurements, filter_summary
 from jv_curve_plots import JVCurvePlotsMixin
 from jv_stat_plots import (  # noqa: F401 (kept importable from here)
     StatPlotsMixin,
@@ -51,7 +51,6 @@ def plotting_string_action(
     sort_order="Alphanumeric ↑",
     custom_order="",
     direction_split=False,
-    flip_current=False,
 ):  # noqa: E501
     """
     Main plotting function that processes plot codes and creates figures.
@@ -60,6 +59,8 @@ def plotting_string_action(
     omitted_jv, filter_pars, is_conditions, path, samples = supp
 
     complete_curves = filtered_curves
+    # the scans left after filtering, for the best-device plots
+    shown_curves = curves_of_measurements(complete_curves, filtered_jv)
 
     # Create plot manager
     plot_manager = PlotManager()
@@ -191,22 +192,18 @@ def plotting_string_action(
             elif "CwH" in pl:
                 fig, fig_name = plot_manager.create_jv_best_device_plot(
                     filtered_jv,
-                    filtered_curves,
+                    shown_curves,
                     colors=color_scheme,
                     show_summary=False,
-                    flip_current=flip_current,
                 )
             elif "Cxw" in pl:
                 # Create curves that match filtered JV data
-                working_curves = plot_manager._create_matching_curves_data(
-                    filtered_jv, complete_curves
-                )
+                working_curves = curves_of_measurements(complete_curves, filtered_jv)
                 figs, fig_names_new = plot_manager.create_jv_separated_by_cell_plot(
                     filtered_jv,
                     working_curves,
                     colors=color_scheme,
                     plot_type="working",
-                    flip_current=flip_current,
                 )
                 if isinstance(figs, list) and isinstance(fig_names_new, list):
                     fig_list.extend(figs)
@@ -217,15 +214,12 @@ def plotting_string_action(
                 continue
             elif "Cdw" in pl:
                 # Separated by substrate (working only) - USE FILTERED DATA
-                working_curves = plot_manager._create_matching_curves_data(
-                    filtered_jv, complete_curves
-                )
+                working_curves = curves_of_measurements(complete_curves, filtered_jv)
                 figs, fig_names_new = plot_manager.create_jv_separated_by_substrate_plot(
                     filtered_jv,
                     working_curves,
                     colors=color_scheme,
                     plot_type="working",
-                    flip_current=flip_current,
                 )
                 if isinstance(figs, list) and isinstance(fig_names_new, list):
                     fig_list.extend(figs)
@@ -294,19 +288,17 @@ def plotting_string_action(
                 show_summary = not pl.endswith("H")
                 fig, fig_name = plot_manager.create_jv_best_by_batch_together(
                     filtered_jv,
-                    filtered_curves,
+                    shown_curves,
                     colors=color_scheme,
                     show_summary=show_summary,
-                    flip_current=flip_current,
                 )
             elif pl.startswith("CwBS"):
                 show_summary = not pl.endswith("H")
                 figs, fig_names_new = plot_manager.create_jv_best_by_batch_separate(
                     filtered_jv,
-                    filtered_curves,
+                    shown_curves,
                     colors=color_scheme,
                     show_summary=show_summary,
-                    flip_current=flip_current,
                 )
                 fig_list.extend(figs)
                 fig_names.extend(fig_names_new)
@@ -315,19 +307,17 @@ def plotting_string_action(
                 show_summary = not pl.endswith("H")
                 fig, fig_name = plot_manager.create_jv_best_by_variable_together(
                     filtered_jv,
-                    filtered_curves,
+                    shown_curves,
                     colors=color_scheme,
                     show_summary=show_summary,
-                    flip_current=flip_current,
                 )
             elif pl.startswith("CwVS"):
                 show_summary = not pl.endswith("H")
                 figs, fig_names_new = plot_manager.create_jv_best_by_variable_separate(
                     filtered_jv,
-                    filtered_curves,
+                    shown_curves,
                     colors=color_scheme,
                     show_summary=show_summary,
-                    flip_current=flip_current,
                 )
                 fig_list.extend(figs)
                 fig_names.extend(fig_names_new)
@@ -335,26 +325,21 @@ def plotting_string_action(
             elif "Cw" in pl:
                 fig, fig_name = plot_manager.create_jv_best_device_plot(
                     filtered_jv,
-                    filtered_curves,
+                    shown_curves,
                     colors=color_scheme,
-                    flip_current=flip_current,
                 )
             elif "Cy" in pl:
                 fig, fig_name = plot_manager.create_jv_all_cells_plot(
                     complete_jv,
                     filtered_curves,
                     colors=color_scheme,
-                    flip_current=flip_current,
                 )
             elif "Cz" in pl:
-                working_curves = plot_manager._create_matching_curves_data(
-                    filtered_jv, complete_curves
-                )
+                working_curves = curves_of_measurements(complete_curves, filtered_jv)
                 fig, fig_name = plot_manager.create_jv_working_cells_plot(
                     filtered_jv,
                     working_curves,
                     colors=color_scheme,
-                    flip_current=flip_current,
                 )
             elif "Co" in pl:
                 if not omitted_jv.empty:
@@ -372,9 +357,7 @@ def plotting_string_action(
                     logger.debug("  No rejected data available!")
 
                 # Create filtered curves that match only the omitted JV data
-                rejected_curves = plot_manager._create_matching_curves_data(
-                    omitted_jv, complete_curves
-                )
+                rejected_curves = curves_of_measurements(complete_curves, omitted_jv)
 
                 logger.debug("  Rejected curves after filtering: %s", len(rejected_curves))
 
@@ -386,14 +369,12 @@ def plotting_string_action(
                     omitted_jv,
                     rejected_curves,
                     colors=color_scheme,
-                    flip_current=flip_current,
                 )
             elif "Cx" in pl:
                 figs, fig_names_new = plot_manager.create_jv_separated_by_cell_plot(
                     complete_jv,
                     complete_curves,
                     colors=color_scheme,
-                    flip_current=flip_current,
                 )
                 if isinstance(figs, list) and isinstance(fig_names_new, list):
                     fig_list.extend(figs)
@@ -408,7 +389,6 @@ def plotting_string_action(
                     complete_curves,
                     colors=color_scheme,
                     plot_type="all",
-                    flip_current=flip_current,
                 )
                 if isinstance(figs, list) and isinstance(fig_names_new, list):
                     fig_list.extend(figs)

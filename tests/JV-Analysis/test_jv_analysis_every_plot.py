@@ -117,6 +117,10 @@ def test_batch_load_builds_one_row_per_curve_with_its_batch_and_status(loaded):
         "Forward": -19.2,
     }
     assert first["FF(%)"].round(6).tolist() == [70.3, 70.6]
+    # current negative, power positive
+    assert (jvc["J_mpp(mA/cm2)"] < 0).all()
+    assert (jvc["P_mpp(mW/cm2)"] > 0).all()
+    assert (jvc["P_mpp(mW/cm2)"] == -jvc["V_mpp(V)"] * jvc["J_mpp(mA/cm2)"]).all()
     assert len(loaded.data["curves"]) == 2 * len(jvc)
     assert loaded.data["jvc"]["identifier"].str.endswith(("&ctrl", "&additive")).all()
 
@@ -223,7 +227,7 @@ SELECTIONS = (
 )
 
 
-def _render(dm, filtered, selections, tmp_path, flip_current=False):
+def _render(dm, filtered, selections, tmp_path):
     filtered_curves = dm.data["filtered_curves"]
     return plotting_string_action(
         selections,
@@ -236,7 +240,6 @@ def _render(dm, filtered, selections, tmp_path, flip_current=False):
             filtered_curves["sample"].unique().tolist(),
         ),
         is_voila=True,
-        flip_current=flip_current,
     )
 
 
@@ -289,17 +292,15 @@ def test_histogram_of_a_constant_column_still_draws(analysed, tmp_path):
     assert figs
 
 
-def test_flip_current_mirrors_the_curves(analysed, tmp_path):
+def test_current_is_always_negative_in_the_curves(analysed, tmp_path):
     dm, filtered, _ = analysed
     sel = [("JV Curve", "All cells", "Show JV summary")]
-    (normal,), _ = _render(dm, filtered, sel, tmp_path)
-    (flipped,), _ = _render(dm, filtered, sel, tmp_path, flip_current=True)
-    y_normal = np.concatenate(
-        [np.asarray(t.y, dtype=float) for t in normal.data if t.y is not None]
-    )
-    y_flip = np.concatenate([np.asarray(t.y, dtype=float) for t in flipped.data if t.y is not None])
-    assert np.nanmin(y_normal) < 0 < np.nanmax(y_flip)
-    assert np.nanmax(y_flip) == pytest.approx(-np.nanmin(y_normal))
+    (fig,), _ = _render(dm, filtered, sel, tmp_path)
+    y = np.concatenate([np.asarray(t.y, dtype=float) for t in fig.data if t.y is not None])
+    # photocurrent below the axis (4th quadrant), never mirrored into the 1st; only the part
+    # past Voc is positive
+    assert np.nanmin(y) < 0
+    assert -np.nanmin(y) > 2 * np.nanmax(y)
 
 
 def test_conditions_plots_are_skipped_without_conditions(analysed, tmp_path):

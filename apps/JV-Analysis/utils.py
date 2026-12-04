@@ -12,7 +12,22 @@ import html
 from datetime import date
 from urllib.parse import quote
 
+import pandas as pd
 from openpyxl.utils.dataframe import dataframe_to_rows
+
+DARK_REASON = "dark measurement"
+
+
+def dark_mask(frame):
+    """True for the rows of frame that are dark measurements: the cell name says dark
+    (ilum "Dark") or the status from the file name is a dark one (D1, D2, ..., or "dark").
+    They are left out of every statistic, filter result, best device and summary."""
+    mask = pd.Series(False, index=frame.index)
+    if "ilum" in frame.columns:
+        mask |= frame["ilum"].astype(str).str.lower().eq("dark")
+    if "status" in frame.columns:
+        mask |= frame["status"].astype(str).str.match(r"(D\d|dark)", case=False)
+    return mask
 
 
 def dated_filename(filename):
@@ -35,53 +50,6 @@ def measurement_link_html(api_url, entry_id, entry_type):
     return f'<a href="{html.escape(path)}" rel="noopener noreferrer" target="_blank">{label}</a>'
 
 
-# Summary-table columns storing signed current density (stored negative internally
-# to match the raw JV-curve sign convention; flipped positive on export for readability).
-CURRENT_DENSITY_SUMMARY_COLUMNS = ["Jsc(mA/cm2)", "J_mpp(mA/cm2)"]
-
-CURRENT_DENSITY_FLIP_NOTE = (
-    "Note: current density values (Jsc, J_mpp, Current Density) have been multiplied "
-    "by -1 from their internal storage so the reported magnitude is positive. The "
-    "app's plots are unaffected and keep the original sign convention."
-)
-
-# Non-data columns in the long-format curves table (see data_manager.py's columns_cur).
-_CURVE_META_COLUMNS = {
-    "index",
-    "sample",
-    "batch",
-    "condition",
-    "variable",
-    "cell",
-    "direction",
-    "ilum",
-    "sample_id",
-    "status",
-}
-
-
-def flip_current_density_sign(df, columns=CURRENT_DENSITY_SUMMARY_COLUMNS):
-    """Return a copy of df with the given current-density columns sign-flipped."""
-    df = df.copy()
-    for col in columns:
-        if col in df.columns:
-            df[col] = df[col] * -1
-    return df
-
-
-def flip_current_density_curve_rows(df, variable_col="variable", target="Current Density(mA/cm2)"):
-    """Return a copy of df with curve-point columns sign-flipped for current-density rows."""
-    df = df.copy()
-    if df.empty or variable_col not in df.columns:
-        return df
-    mask = df[variable_col] == target
-    if not mask.any():
-        return df
-    value_cols = [c for c in df.columns if c not in _CURVE_META_COLUMNS]
-    df.loc[mask, value_cols] = df.loc[mask, value_cols] * -1
-    return df
-
-
 def save_combined_excel_data(path, wb, data, filtered_info, var_x, name_y, var_y, other_df):
     """Save combined data to Excel workbook with multiple sheets"""
     trash, filters = filtered_info
@@ -96,8 +64,6 @@ def save_combined_excel_data(path, wb, data, filtered_info, var_x, name_y, var_y
 
     # Insert header
     ws.append([f"Contents of boxplot for {var_y} by {var_x}"])
-    if name_y in CURRENT_DENSITY_SUMMARY_COLUMNS:
-        ws.append([CURRENT_DENSITY_FLIP_NOTE])
     ws.append([])  # Empty row
 
     # Process and append main data
