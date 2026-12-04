@@ -12,7 +12,9 @@ import os
 import re
 from collections import defaultdict
 from io import BytesIO
-from zipfile import ZipFile
+from zipfile import ZIP_DEFLATED, ZipFile
+
+import requests
 
 logger = logging.getLogger(__name__)
 
@@ -459,6 +461,37 @@ def build_archives(sample_files_dict, file_type_dict, uploaded_files_data, uploa
             file_data = uploaded_files_data[file_name]
             measurement_type = file_type_dict.get(sample_id, {}).get(file_name, "hy")
             name = nomad_file_name(sample_id, file_name, file_data, measurement_type)
-            with ZipFile(buffer, "a") as archive:
+            with ZipFile(buffer, "a", ZIP_DEFLATED) as archive:
                 archive.writestr(name, file_data["file_content"])
     return {upload_id: buffer.getvalue() for upload_id, buffer in buffers.items()}, no_upload
+
+
+def _zip_of(source, members):
+    buffer = BytesIO()
+    with ZipFile(buffer, "w", ZIP_DEFLATED) as archive:
+        for member in members:
+            archive.writestr(member.filename, source.read(member))
+    return buffer.getvalue()
+
+
+def upload_in_parts(put, zip_bytes):
+    """Call put(zip_bytes); if the server refuses the zip as too large (413), send its files in
+    two halves instead, and so on. The limit is set by the server and not known here. Returns
+    the number of zips sent; every other error is raised unchanged."""
+    try:
+        put(zip_bytes)
+        return 1
+    except requests.HTTPError as exc:
+        # not "if exc.response": a Response with an error status is falsy
+        if getattr(exc.response, "status_code", None) != 413:
+            raise
+    with ZipFile(BytesIO(zip_bytes)) as source:
+        members = source.infolist()
+        if len(members) == 1:
+            raise RuntimeError(
+                f"{members[0].filename} is too large for the server even on its own. Unassign "
+                "it and upload again; some of the other files may already be in NOMAD."
+            )
+        middle = len(members) // 2
+        halves = [_zip_of(source, members[:middle]), _zip_of(source, members[middle:])]
+    return sum(upload_in_parts(put, half) for half in halves)
