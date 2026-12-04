@@ -1,24 +1,94 @@
 # data_manager.py
-# Zero widget imports. Experiment state model, no-clobber write path, NOMAD live queries +
-# session cache, and (in later implementation steps) Excel build/upload logic.
+# Zero widget imports. NOMAD live queries + session cache, autofill from existing batches and the
+# upload. The experiment model, progress and workbook live in experiment_state,
+# experiment_progress and experiment_workbook; import everything from here.
 
 import copy
-import io
-import json
 import logging
 import re
-import statistics
 from collections.abc import Callable
 from contextlib import contextmanager
-from datetime import datetime
-from pathlib import Path
 from typing import Any, Literal
 
-from alias_config import resolve_progress_units
-from excel_creator_modules import ExperimentExcelBuilder, add_experiment_sheet
-from openpyxl import Workbook
-from openpyxl.worksheet.worksheet import Worksheet
-from pydantic import BaseModel, Field
+from experiment_progress import (  # noqa: F401 (re-exported)
+    _SLUG_NON_ALNUM_RE,
+    _UNIT_BRACKET_RE,
+    _VARIATION_PLACEHOLDER_RE,
+    NudgeItem,
+    _field_slug,
+    _variation_field_key,
+    apply_variation_template,
+    auto_fill_variation_column,
+    build_missing_fields_summary,
+    build_nudge_queue,
+    compute_experiment_info_progress,
+    compute_experiment_progress,
+    compute_process_progress,
+    compute_variation_label,
+    iter_varying_fields,
+    populate_column_from_first,
+    progress_band,
+    relevant_field_keys_for_process,
+    relevant_field_specs,
+    render_variation_template,
+    update_variation_column,
+)
+from experiment_state import (  # noqa: F401 (re-exported)
+    _REQUIRED_FIELD_EXCEPTIONS_BY_PROCESS_TYPE,
+    _REQUIRED_FIELD_GLOBAL_EXCEPTIONS,
+    BOOLEAN_CONFIG_FIELDS,
+    BOOLEAN_CONFIG_PROBES,
+    CONFIGURABLE_PROCESS_TYPES,
+    CRITICAL_EXPERIMENT_INFO_KEYS,
+    DATE_FIELD_FORMATS,
+    DEFAULT_CONFIG_BY_PROCESS_TYPE,
+    EXPERIMENT_INFO_COMPUTED_KEYS,
+    EXPERIMENT_INFO_NEVER_AUTOFILLED,
+    FORBIDDEN_VALUE_CHARACTERS,
+    MATERIAL_FIELD_KEY,
+    MATERIAL_GATED_PROCESS_TYPES,
+    NUMERIC_CONFIG_FIELDS,
+    QUENCHING_FIELD_KINDS,
+    REQUIRED_FIELDS_CONFIG_PATH,
+    ExperimentState,
+    FieldProvenance,
+    ProcessFieldSpec,
+    ProcessInstance,
+    SamplePlan,
+    _is_filled,
+    _parse_sequence_index,
+    build_column_map,
+    clear_autofilled_value,
+    compute_sample_set_split,
+    default_config_for,
+    fill_all_date_and_operator_fields,
+    find_forbidden_characters,
+    generate_header_workbook,
+    is_field_required_by_default,
+    is_outlier,
+    load_required_field_exceptions,
+    missing_critical_fields,
+    process_sequence_to_dicts,
+    rebuild_field_specs,
+    set_field_if_empty,
+    set_field_manual,
+    set_field_required_for_progress,
+    set_field_varies,
+    sync_field_specs_from_columns,
+)
+from experiment_workbook import (  # noqa: F401 (re-exported)
+    PARENT_ID_COLUMN_KEY,
+    _resolve_experiment_info_cell,
+    _resolve_process_cell,
+    append_parent_id_column,
+    build_experiment_filename,
+    compute_nomad_id,
+    enumerate_sample_rows,
+    generate_full_workbook,
+    resolve_cell_value,
+    subbatch_for_sample,
+    workbook_to_bytes,
+)
 
 from hysprint_utils.api_calls import (
     get_all_uploads,
@@ -33,452 +103,12 @@ from hysprint_utils.process_specs import (
     ATMOSPHERIC_CONFIG_KEY,  # noqa: F401 (re-exported for gui_components)
     ATMOSPHERIC_FIELDS,
     AVAILABLE_PROCESSES,
-    build_boolean_config_fields,
-    build_boolean_config_probes,
-    build_configurable_process_types,
-    build_default_config_by_process_type,
     build_field_paths,
     build_field_value_multipliers,
     build_indexed_config_keys,
-    build_material_gated_process_types,
-    build_numeric_config_fields,
-    build_quenching_field_kinds,
 )
 
 logger = logging.getLogger(__name__)
-
-# "Sublimation" is a confirmed-dead entry (never in AVAILABLE_PROCESSES or any process
-# picker, so no ProcessInstance can ever have that process_type) that used to be
-# hand-listed in this set - dropped as part of the process_specs.py migration
-# (nomad-hzb/nomad-pv-analysis-apps#38); see that module's own note for the full
-# verification. Not re-added here.
-MATERIAL_GATED_PROCESS_TYPES: set[str] = build_material_gated_process_types()
-
-MATERIAL_FIELD_KEY = "Material name"
-
-# Experiment Info fields that are always derived/computed, never directly edited via
-# ExperimentInfoPanel - "Variation" (matrix-computed), "Nomad ID"/"Sample" (derived at
-# Excel-generation time from sample_number/child_index, see generate_full_workbook),
-# "Subbatch" (derived from each sample's variation Subbatch/variation_group_index, see
-# subbatch_for_sample - product decision: Subbatch is never manually typed, it always
-# matches which variation Subbatch (Sample Setup) a sample belongs to, 1-based).
-EXPERIMENT_INFO_COMPUTED_KEYS = {"Variation", "Nomad ID", "Sample", "Subbatch"}
-
-# Experiment Info fields never sourced from a batch template, even though "Experiment
-# Info" has other autofillable fields (Substrate material, Sample area, ...) - see
-# autofill_experiment_info_from_batch. Date/Project_Name/Batch are per-upload identifiers
-# the user must set fresh for a NEW experiment (copying them would silently mislabel the
-# new experiment as the source one); Subbatch is fully computed (see
-# EXPERIMENT_INFO_COMPUTED_KEYS above), never a field_specs value sourced from anywhere.
-EXPERIMENT_INFO_NEVER_AUTOFILLED = {"Date", "Project_Name", "Batch", "Subbatch"}
-
-# Field keys that get a quick-fill "Today"/"Me" button in gui_components (single source
-# of truth for both the per-field row button and the bulk fill_all_date_and_operator_
-# fields action below - format matches sheet_experiment.py's own make_label examples for
-# each key).
-DATE_FIELD_FORMATS = {"Date": "%d-%m-%Y", "Datetime": "%d.%m.%Y %H:%M:%S"}
-
-# Batch/Project_Name are baked directly into every sample's Nomad ID (see
-# compute_nomad_id) - if either is empty, the ID scheme embedded in every row of the
-# exported Excel is already broken, whether the file is downloaded or uploaded. See
-# missing_critical_fields / gui_components.create_finish_section's hard gate.
-CRITICAL_EXPERIMENT_INFO_KEYS = ("Batch", "Project_Name")
-
-# Process catalog: everything below (process types, config controls, defaults, archive
-# paths, probes) is derived from hysprint_utils.process_specs, the single source shared with
-# Excel_creator, so this module needs no copy of it and keeps zero widget imports. The actual
-# field-generation logic (generate_steps_for_process) is not duplicated either - see
-# generate_header_workbook() below, which calls Excel_creator's own sheet_experiment.py.
-#
-# Slot Die Coating declares no gas/vacuum quenching blocks (removed with #38/#39: its sheet
-# branch never read them), so none of the quenching controls below apply to it.
-CONFIGURABLE_PROCESS_TYPES: set[str] = build_configurable_process_types()
-
-DEFAULT_CONFIG_BY_PROCESS_TYPE: dict[str, dict] = build_default_config_by_process_type()
-
-# Declarative config-field catalog for the GUI layer: (config_key, label, applicable process
-# types, min, max). Kept as data here so gui_components.py only has to render, not decide.
-NUMERIC_CONFIG_FIELDS = build_numeric_config_fields()
-
-# (config_key, label, applicable process types). "add_atmospheric" applies to every real
-# process (not Experiment Info, which never appears in ExperimentState.process_sequence).
-BOOLEAN_CONFIG_FIELDS = build_boolean_config_fields()
-
-# {process_type: {config_key: Excel field keys}} whose presence on a source archive step implies
-# that optional block was actually used there - probed by infer_config_from_source_step so a
-# boolean config gets widened to True the same way NUMERIC_CONFIG_FIELDS counts already are
-# (see INDEXED_CONFIG_KEYS). Derived from process_specs: for each optional block, the fields
-# whose archive path no other block of that process shares (Gas and Vacuum quenching both
-# read quenching.duration/pressure, so in Spin Coating only their exclusive fields probe).
-BOOLEAN_CONFIG_PROBES = build_boolean_config_probes()
-
-# Quenching fields that only apply to one kind of archive `quenching` section, see
-# _field_applies_to_step.
-QUENCHING_FIELD_KINDS = build_quenching_field_kinds()
-
-# ATMOSPHERIC_CONFIG_KEY itself is imported directly above from process_specs.
-
-# Classic Windows-filename-reserved characters. This app derives Nomad IDs
-# (compute_nomad_id) and the output Excel filename (build_experiment_filename) directly
-# from field values, and a stray one of these has caused real problems in the past.
-# Deliberately NOT included: "." (legitimate in decimal values like "1.42"), "@" and
-# accented/umlaut letters (ö/ä/ü/ß, ...) - none of those cause problems anywhere in this
-# app's pipeline (Excel cells, JSON config, the NOMAD HTTP API) since everything already
-# reads/writes UTF-8 throughout. Exempt from this check: the Variation template pattern
-# (VariationTemplatePanel) - "\1"/"\2" syntax legitimately needs a backslash.
-FORBIDDEN_VALUE_CHARACTERS = set('\\/:*?"<>|')
-
-
-def find_forbidden_characters(value: Any) -> list[str]:
-    """Distinct forbidden characters (see FORBIDDEN_VALUE_CHARACTERS) present in value,
-    in first-seen order - empty list if none or if value isn't a string."""
-    if not isinstance(value, str):
-        return []
-    seen: list[str] = []
-    for char in value:
-        if char in FORBIDDEN_VALUE_CHARACTERS and char not in seen:
-            seen.append(char)
-    return seen
-
-
-def default_config_for(process_type: str) -> dict:
-    return dict(DEFAULT_CONFIG_BY_PROCESS_TYPE.get(process_type, {}))
-
-
-def _is_filled(value: Any) -> bool:
-    return value is not None and value != ""
-
-
-class FieldProvenance(BaseModel):
-    source: Literal["manual", "batch_template", "process_override", "computed"] = "manual"
-    source_batch_id: str | None = None
-    source_sample_id: str | None = None
-
-
-class ProcessFieldSpec(BaseModel):
-    key: str
-    varies: bool = False
-    alias_group: str | None = None
-    value: Any = None
-    provenance: FieldProvenance | None = None
-    is_outlier: bool = False
-    # Per-field opt-out of the completion count/nudge review - distinct from
-    # ProcessInstance.counts_toward_progress() (process-level material-gating). Defaults
-    # to True (today's behavior: every field counts) - the product ask was to let users
-    # exclude fields that "aren't really important" (e.g. Notes, Tool/GB name) from the
-    # completion bar without having to fill them just to make the number look right.
-    required_for_progress: bool = True
-    per_sample_values: dict[int, Any] = Field(default_factory=dict)
-    per_sample_provenance: dict[int, FieldProvenance] = Field(default_factory=dict)
-
-    def is_filled(self) -> bool:
-        if self.varies:
-            return any(_is_filled(v) for v in self.per_sample_values.values())
-        return _is_filled(self.value)
-
-
-class ProcessInstance(BaseModel):
-    process_type: str
-    sequence_index: int
-    config: dict = Field(default_factory=dict)
-    field_specs: dict[str, ProcessFieldSpec] = Field(default_factory=dict)
-    source_override_batch_id: str | None = None
-
-    def is_material_gated(self) -> bool:
-        return self.process_type in MATERIAL_GATED_PROCESS_TYPES
-
-    def counts_toward_progress(self) -> bool:
-        if not self.is_material_gated():
-            return True
-        material_field = self.field_specs.get(MATERIAL_FIELD_KEY)
-        return material_field is not None and material_field.is_filled()
-
-
-class SamplePlan(BaseModel):
-    variation_group_index: int
-    sample_number: int
-    child_count: int = 0
-
-
-class ExperimentState(BaseModel):
-    process_sequence: list[ProcessInstance] = Field(default_factory=list)
-    experiment_info_fields: dict[str, ProcessFieldSpec] = Field(default_factory=dict)
-    samples: list[SamplePlan] = Field(default_factory=list)
-    whole_experiment_template_batch_id: str | None = None
-    # None means "use the automatic field-slug label" (compute_variation_label's
-    # default) - see render_variation_template for the "\1"/"\2"/... syntax when set.
-    variation_template: str | None = None
-
-    def get_process(self, sequence_index: int) -> ProcessInstance:
-        for process in self.process_sequence:
-            if process.sequence_index == sequence_index:
-                return process
-        raise KeyError(f"No process at sequence_index {sequence_index}")
-
-    def renumber_sequence_indices(self) -> None:
-        """Experiment Info always occupies index 0 (implicitly); real processes start at 1,
-        matching sheet_experiment.py's incremental_number numbering."""
-        for position, process in enumerate(self.process_sequence, start=1):
-            process.sequence_index = position
-
-    def add_process(
-        self, process_type: str, config: dict | None = None, at_index: int | None = None
-    ) -> ProcessInstance:
-        process = ProcessInstance(process_type=process_type, sequence_index=0, config=config or {})
-        if at_index is None:
-            self.process_sequence.append(process)
-        else:
-            self.process_sequence.insert(at_index, process)
-        self.renumber_sequence_indices()
-        return process
-
-    def remove_process(self, sequence_index: int) -> None:
-        self.process_sequence = [
-            p for p in self.process_sequence if p.sequence_index != sequence_index
-        ]
-        self.renumber_sequence_indices()
-
-    def sample_numbers(self) -> list[int]:
-        return [s.sample_number for s in self.samples]
-
-    def add_sample(
-        self, variation_group_index: int, sample_number: int | None = None, child_count: int = 0
-    ) -> SamplePlan:
-        """variation_group_index is setup-time grouping only (uneven counts per group are
-        expected, e.g. group A = 3 samples, group B = 5) - distinct from the auto-computed
-        Variation label, which is always derived fresh from checked varying fields."""
-        if sample_number is None:
-            sample_number = max((s.sample_number for s in self.samples), default=0) + 1
-        plan = SamplePlan(
-            variation_group_index=variation_group_index,
-            sample_number=sample_number,
-            child_count=child_count,
-        )
-        self.samples.append(plan)
-        return plan
-
-    def remove_sample(self, sample_number: int) -> None:
-        self.samples = [s for s in self.samples if s.sample_number != sample_number]
-
-
-def compute_sample_set_split(total_samples: int, num_sets: int) -> list[int]:
-    """Divides total_samples as evenly as possible across num_sets, front-loading the
-    remainder (e.g. 15 samples / 4 sets -> [4, 4, 4, 3]) - the 'most natural division'
-    preloaded into SampleSetupPanel's per-set count inputs before the user adjusts them."""
-    if num_sets <= 0:
-        return []
-    base, remainder = divmod(max(total_samples, 0), num_sets)
-    return [base + 1 if i < remainder else base for i in range(num_sets)]
-
-
-def set_field_if_empty(
-    spec: ProcessFieldSpec,
-    value: Any,
-    provenance: FieldProvenance | None = None,
-    sample_number: int | None = None,
-) -> bool:
-    """Write autofilled/derived data. Never overwrites an existing value. Returns True
-    if a write happened."""
-    if spec.varies:
-        if sample_number is None:
-            raise ValueError("sample_number is required when spec.varies is True")
-        if _is_filled(spec.per_sample_values.get(sample_number)):
-            return False
-        spec.per_sample_values[sample_number] = value
-        if provenance is not None:
-            spec.per_sample_provenance[sample_number] = provenance
-        return True
-
-    if _is_filled(spec.value):
-        return False
-    spec.value = value
-    if provenance is not None:
-        spec.provenance = provenance
-    return True
-
-
-def set_field_manual(
-    spec: ProcessFieldSpec,
-    value: Any,
-    sample_number: int | None = None,
-) -> None:
-    """Write a direct user edit. Always overwrites, clears any outlier flag."""
-    if spec.varies:
-        if sample_number is None:
-            raise ValueError("sample_number is required when spec.varies is True")
-        spec.per_sample_values[sample_number] = value
-        spec.per_sample_provenance[sample_number] = FieldProvenance(source="manual")
-    else:
-        spec.value = value
-        spec.provenance = FieldProvenance(source="manual")
-    spec.is_outlier = False
-
-
-def set_field_varies(spec: ProcessFieldSpec, varies: bool, sample_numbers: list[int]) -> None:
-    """Toggle a field's scope. Turning varies on seeds ONLY THE FIRST sample's slot (in
-    sample_numbers order - the matrix's own row order) from the existing constant value,
-    no-clobber - product decision: pre-filling every row read as the matrix having
-    already been filled in behind the user's back, when it was meant to start blank
-    beyond the first row (see VaryingFieldsMatrix's "populate down" button /
-    populate_column_from_first for the deliberate, explicit way to copy that first value
-    into the rest). Turning it off never destroys per_sample_values, so re-enabling later
-    restores prior entries."""
-    if varies and not spec.varies and _is_filled(spec.value) and sample_numbers:
-        first_sample = sample_numbers[0]
-        if not _is_filled(spec.per_sample_values.get(first_sample)):
-            spec.per_sample_values[first_sample] = spec.value
-            if spec.provenance is not None:
-                spec.per_sample_provenance[first_sample] = spec.provenance
-    spec.varies = varies
-
-
-def fill_all_date_and_operator_fields(
-    state: ExperimentState, operator_name: str
-) -> tuple[int, int]:
-    """Bulk quick-fill, one timestamp/name reused everywhere: every Date/Datetime field
-    (Experiment Info and every process in the sequence) gets today's date in that key's
-    own format (DATE_FIELD_FORMATS), every Operator field gets operator_name - including
-    every sample's slot for a field already marked varying. Mirrors the per-field
-    "Today"/"Me" quick-fill buttons' always-overwrite behavior (a deliberate bulk action,
-    not a no-clobber autofill - same reasoning as populate_column_from_first). Returns
-    (date_fields_filled, operator_fields_filled), counting DISTINCT FIELDS touched (not
-    per-sample writes), for a simple status message."""
-    now = datetime.now()
-    date_fields_filled = 0
-    operator_fields_filled = 0
-
-    def _apply(spec: ProcessFieldSpec) -> None:
-        nonlocal date_fields_filled, operator_fields_filled
-        date_format = DATE_FIELD_FORMATS.get(spec.key)
-        if date_format is not None:
-            value = now.strftime(date_format)
-            date_fields_filled += 1
-        elif spec.key == "Operator":
-            value = operator_name
-            operator_fields_filled += 1
-        else:
-            return
-        if spec.varies:
-            for sample_number in state.sample_numbers():
-                set_field_manual(spec, value, sample_number=sample_number)
-        else:
-            set_field_manual(spec, value)
-
-    for spec in state.experiment_info_fields.values():
-        _apply(spec)
-    for process in state.process_sequence:
-        for spec in process.field_specs.values():
-            _apply(spec)
-
-    return date_fields_filled, operator_fields_filled
-
-
-def missing_critical_fields(state: ExperimentState) -> list[str]:
-    """CRITICAL_EXPERIMENT_INFO_KEYS (Batch/Project_Name) that are still empty, in a
-    fixed order - empty list if both are filled. See gui_components.create_finish_
-    section, which hard-blocks Download/Upload/Download+Upload on a non-empty result."""
-    missing = []
-    for key in CRITICAL_EXPERIMENT_INFO_KEYS:
-        spec = state.experiment_info_fields.get(key)
-        if spec is None or not _is_filled(spec.value):
-            missing.append(key)
-    return missing
-
-
-def set_field_required_for_progress(spec: ProcessFieldSpec, required: bool) -> None:
-    """Toggle whether this field counts toward the completion bar / nudge review. Pure
-    display-preference flag - never touches the field's value or provenance, and does
-    not affect Excel generation (a "not required" field is still written to the output
-    file if it has a value, same as any other field)."""
-    spec.required_for_progress = required
-
-
-# ---------------------------------------------------------------------------
-# Excel header generation - reuses Excel_creator's sheet_experiment.py exactly, then
-# reconstructs a column map by reading back the generated header instead of duplicating
-# generate_steps_for_process (which is a nested function, not exported).
-# ---------------------------------------------------------------------------
-
-
-def process_sequence_to_dicts(state: ExperimentState) -> list[dict]:
-    """Build the [{"process": ..., "config": {...}}, ...] shape sheet_experiment.py expects."""
-    sequence = [{"process": "Experiment Info"}]
-    for process in state.process_sequence:
-        entry: dict = {"process": process.process_type}
-        if process.config:
-            entry["config"] = dict(process.config)
-        sequence.append(entry)
-    return sequence
-
-
-def generate_header_workbook(state: ExperimentState) -> Workbook:
-    """Row 1 (process labels) + row 2 (field labels) skeleton only - no sample data rows.
-    Always called with is_testing=False; smart_databaser writes real data rows itself,
-    never Excel_creator's fabricated is_testing row."""
-    workbook = Workbook()
-    add_experiment_sheet(workbook, process_sequence_to_dicts(state), is_testing=False)
-    return workbook
-
-
-def _parse_sequence_index(row1_label: str) -> int:
-    if row1_label == "Experiment Info":
-        return 0
-    prefix = row1_label.split(":", 1)[0]
-    return int(prefix)
-
-
-def build_column_map(worksheet: Worksheet) -> dict[tuple[int, str], int]:
-    """{(sequence_index, field_key): column_index}, read back from row 1 + row 2 rather than
-    reimplementing sheet_experiment.py's column layout. Robust to header quirks such as a
-    process block whose row 1 label wasn't merged across its columns (observed in the real
-    20260603_Batch2028.xlsx) since it only depends on cell values, not merged ranges."""
-    column_map: dict[tuple[int, str], int] = {}
-    current_sequence_index: int | None = None
-    for col in range(1, worksheet.max_column + 1):
-        row1_value = worksheet.cell(row=1, column=col).value
-        if row1_value is not None:
-            current_sequence_index = _parse_sequence_index(row1_value)
-        if current_sequence_index is None:
-            continue
-        field_key = worksheet.cell(row=2, column=col).value
-        if field_key is None:
-            continue
-        column_map[(current_sequence_index, field_key)] = col
-    return column_map
-
-
-def sync_field_specs_from_columns(
-    state: ExperimentState, column_map: dict[tuple[int, str], int]
-) -> None:
-    """Additive only: creates a ProcessFieldSpec for every column that doesn't have one
-    yet. Never removes an existing spec (e.g. after reducing a solvent count), so
-    already-filled values are never silently dropped. A newly-created spec's
-    required_for_progress starts from is_field_required_by_default(process_type,
-    field_key) (config/required_fields.json) rather than always True."""
-    for sequence_index, field_key in column_map:
-        if sequence_index == 0:
-            bucket = state.experiment_info_fields
-            process_type = "Experiment Info"
-        else:
-            bucket = state.get_process(sequence_index).field_specs
-            process_type = state.get_process(sequence_index).process_type
-        if field_key not in bucket:
-            bucket[field_key] = ProcessFieldSpec(
-                key=field_key,
-                required_for_progress=is_field_required_by_default(process_type, field_key),
-            )
-
-
-def rebuild_field_specs(state: ExperimentState) -> dict[tuple[int, str], int]:
-    """Regenerate the header workbook from the current process sequence/config, additively
-    sync field_specs, and return the fresh column map. Call after any add/remove/
-    config-change to the process sequence."""
-    workbook = generate_header_workbook(state)
-    worksheet = workbook.active
-    column_map = build_column_map(worksheet)
-    sync_field_specs_from_columns(state, column_map)
-    return column_map
-
 
 # ---------------------------------------------------------------------------
 # NOMAD live value sourcing - session-scoped cache, per-process-type field mapping.
@@ -538,48 +168,6 @@ INDEXED_CONFIG_KEYS: dict[str, dict[str, str]] = build_indexed_config_keys()
 # labeled seconds - so those entries carry "multiply": 60. Only add "multiply" once the
 # unit mismatch is actually confirmed (not guessed) - same discipline as unit_verified.
 FIELD_VALUE_MULTIPLIERS: dict[str, dict[str, float]] = build_field_value_multipliers()
-
-
-REQUIRED_FIELDS_CONFIG_PATH = Path(__file__).parent / "config" / "required_fields.json"
-
-
-def load_required_field_exceptions(
-    config_path: Path | None = None,
-) -> tuple[set[str], dict[str, set[str]]]:
-    """Loads config/required_fields.json: (global_exceptions, by_process_type). Every
-    field is required_for_progress=True by default (see ProcessFieldSpec) - this file
-    lists ONLY the exceptions, per the product ask ('Notes are never required, can this
-    be per schema?'). global_exceptions apply to a field key regardless of process type
-    (e.g. "Notes"); by_process_type[process_type] excepts a field only for that specific
-    process type (e.g. a field that matters everywhere except one schema). Edit this file
-    directly to change what counts toward the completion bar/nudge review - there is no
-    in-app UI for this (the per-row checkbox was removed; required fields are now shown
-    as a '*' next to the label instead, see _build_field_row in gui_components.py)."""
-    path = config_path or REQUIRED_FIELDS_CONFIG_PATH
-    with open(path, encoding="utf-8") as config_file:
-        raw = json.load(config_file)
-    global_exceptions = set(raw.get("global", []))
-    by_process_type = {
-        process_type: set(field_keys)
-        for process_type, field_keys in raw.get("by_process_type", {}).items()
-    }
-    return global_exceptions, by_process_type
-
-
-_REQUIRED_FIELD_GLOBAL_EXCEPTIONS, _REQUIRED_FIELD_EXCEPTIONS_BY_PROCESS_TYPE = (
-    load_required_field_exceptions()
-)
-
-
-def is_field_required_by_default(process_type: str, field_key: str) -> bool:
-    """True unless field_key is listed as an exception in config/required_fields.json,
-    either globally or specifically for process_type - see
-    load_required_field_exceptions. Used to set a newly-created ProcessFieldSpec's
-    initial required_for_progress (sync_field_specs_from_columns) - a later manual change
-    via set_field_required_for_progress always wins over this default."""
-    if field_key in _REQUIRED_FIELD_GLOBAL_EXCEPTIONS:
-        return False
-    return field_key not in _REQUIRED_FIELD_EXCEPTIONS_BY_PROCESS_TYPE.get(process_type, set())
 
 
 def infer_config_from_source_step(process_type: str, step: dict) -> dict:
@@ -1273,23 +861,6 @@ def build_process_sequence_from_batch(
     return sequence
 
 
-def clear_autofilled_value(spec: ProcessFieldSpec, sources: set[str]) -> None:
-    """Clears value(s) whose provenance.source is in `sources`. Never touches a manually
-    edited value - used to 'reset' prior autofill when a template/override is re-applied,
-    per 'every autofilled field must always remain manually editable'."""
-    if spec.varies:
-        for sample_number in list(spec.per_sample_values):
-            provenance = spec.per_sample_provenance.get(sample_number)
-            if provenance is not None and provenance.source in sources:
-                del spec.per_sample_values[sample_number]
-                del spec.per_sample_provenance[sample_number]
-        return
-    if spec.provenance is not None and spec.provenance.source in sources:
-        spec.value = None
-        spec.provenance = None
-        spec.is_outlier = False
-
-
 @contextmanager
 def _undo_state_on_error(state: ExperimentState, process: "ProcessInstance | None" = None):
     """If the block raises, put the state back as it was before it started (the process
@@ -1452,584 +1023,6 @@ def compute_field_distribution_for_occurrence(
         if isinstance(value, int | float):
             values.append(float(value))
     return values
-
-
-def is_outlier(value: Any, distribution: list[float], k: float = 2.0) -> bool:
-    """Flags `value` if more than k standard deviations from the mean of `distribution`.
-    Needs >=2 points to be meaningful; k=2.0 is a starting default - tune after real
-    feedback, same as the nudge count/strategy."""
-    if not isinstance(value, int | float) or len(distribution) < 2:
-        return False
-    mean = statistics.mean(distribution)
-    std = statistics.pstdev(distribution)
-    if std == 0:
-        return False
-    return abs(float(value) - mean) > k * std
-
-
-# ---------------------------------------------------------------------------
-# Varying-fields matrix + Variation column - experiment-wide (spans Experiment Info and
-# every process), one checkbox per field ("this field varies"), matrix rows = samples
-# (mothers; children always inherit). The Variation column is always freshly (re)computed
-# from currently-checked fields, never autofilled/inherited, no-clobber into empty cells
-# only - see the addendum in the task brief.
-# ---------------------------------------------------------------------------
-
-
-def iter_varying_fields(state: ExperimentState) -> list[tuple[str, ProcessFieldSpec]]:
-    """(display_label, spec) for every field currently marked varies=True, in column
-    order (Experiment Info first, then each process in sequence order). Excludes
-    "Variation" itself, which is a computed output column, never a matrix input."""
-    fields: list[tuple[str, ProcessFieldSpec]] = []
-    for key, spec in state.experiment_info_fields.items():
-        if key == "Variation":
-            continue
-        if spec.varies:
-            fields.append((f"Experiment Info - {key}", spec))
-    for process in state.process_sequence:
-        for key, spec in process.field_specs.items():
-            if spec.varies:
-                fields.append((f"{process.sequence_index}: {process.process_type} - {key}", spec))
-    return fields
-
-
-_UNIT_BRACKET_RE = re.compile(r"\s*\[[^\]]*\]\s*")
-_SLUG_NON_ALNUM_RE = re.compile(r"[^a-z0-9]+")
-
-
-def _field_slug(field_key: str) -> str:
-    """Short, stable slug for one field's name - e.g. 'Substrate temperature [°C]' ->
-    'substrate-temperature', 'Solvent 1 name' -> 'solvent-1-name'. Strips a trailing
-    bracketed unit, lowercases, and collapses everything else to hyphens. Deliberately
-    mechanical (no hand-maintained per-field shortenings) so it never goes stale as
-    fields are added."""
-    without_unit = _UNIT_BRACKET_RE.sub("", field_key)
-    return _SLUG_NON_ALNUM_RE.sub("-", without_unit.strip().lower()).strip("-")
-
-
-def _variation_field_key(display_label: str) -> str:
-    """iter_varying_fields() labels are always '<process label> - <field key>' - see its
-    docstring (process labels never contain ' - ' themselves)."""
-    _prefix, _sep, field_key = display_label.partition(" - ")
-    return field_key or display_label
-
-
-_VARIATION_PLACEHOLDER_RE = re.compile(r"\\(\d+)")
-
-
-def render_variation_template(template: str, values: list) -> str:
-    """Renders a custom Variation template like 'Den=\\1_Sol-\\2_SubTemp=\\3' -
-    '\\N' (1-based, familiar regex-backreference syntax) is replaced by values[N-1] (the
-    Nth varying field's value for this sample, in the same column order shown in the
-    Varying Fields matrix). Not every varying column has to be referenced - the template
-    only outputs what it references. If \\N's index is out of range, or that sample has
-    no value for it, it's simply replaced with an empty string (per product decision:
-    'if a column value is not used, then it is not used' - a template is never blocked
-    from rendering just because one referenced field happens to be unfilled for one
-    sample)."""
-
-    def _substitute(match: re.Match) -> str:
-        index = int(match.group(1)) - 1
-        if 0 <= index < len(values) and _is_filled(values[index]):
-            return str(values[index])
-        return ""
-
-    return _VARIATION_PLACEHOLDER_RE.sub(_substitute, template)
-
-
-def compute_variation_label(
-    state: ExperimentState, sample_number: int, delimiter: str = "_"
-) -> str:
-    """If state.variation_template is set, renders it via render_variation_template.
-    Otherwise builds a self-describing Variation string from every checked-varying
-    field's value for this sample, in column order - e.g. 'density-1_solvent-1-name-ipa'
-    rather than a bare '1_ipa', so the Variation column reads sensibly without
-    cross-referencing the process sequence. Each part is '<field-slug>-<value>' (see
-    _field_slug), joined with delimiter."""
-    varying_fields = iter_varying_fields(state)
-    values = [spec.per_sample_values.get(sample_number) for _label, spec in varying_fields]
-    if state.variation_template:
-        return render_variation_template(state.variation_template, values)
-    parts = []
-    for (label, _spec), value in zip(varying_fields, values, strict=True):
-        if not _is_filled(value):
-            continue
-        parts.append(f"{_field_slug(_variation_field_key(label))}-{value}")
-    return delimiter.join(parts)
-
-
-def apply_variation_template(state: ExperimentState, template: str | None) -> int:
-    """Sets state.variation_template (None/blank reverts to the automatic field-slug
-    label) and clears every "computed"-sourced per-sample Variation value (never a
-    manually-typed one) so update_variation_column regenerates them under the new
-    template - mirrors clear_autofilled_value's "re-picking a source discards only what
-    that source itself previously wrote" pattern. Returns update_variation_column's
-    written count. Caller (gui_components' VariationTemplatePanel) still needs to trigger
-    its own refresh_all afterward, same as every other cross-widget state mutation."""
-    state.variation_template = template.strip() if template and template.strip() else None
-    variation_spec = state.experiment_info_fields.get("Variation")
-    if variation_spec is not None:
-        clear_autofilled_value(variation_spec, {"computed"})
-    return update_variation_column(state)
-
-
-def update_variation_column(state: ExperimentState, delimiter: str = "_") -> int:
-    """No-clobber (re)computation of the Variation column for every sample - only writes
-    into currently-empty per-sample slots. Returns how many slots were written.
-
-    NOT called automatically after every matrix/field edit anymore (it used to be, from
-    every panel's _notify_change) - product feedback was that this made the Variation
-    column feel "buggy": since it's no-clobber, a sample's label was computed once (the
-    slot became non-empty) and then silently stopped updating on every later edit to that
-    same sample's other varying fields, which read as "only the first column I type into
-    actually affects the Variation column." Now purely a plain, directly-editable matrix
-    column (see VaryingFieldsMatrix's Variation cells) unless explicitly (re)computed via
-    this function - wired to gui_components' "Auto-fill Variation" button
-    (auto_fill_variation_column) and to apply_variation_template's custom-format Apply
-    button, both explicit user actions."""
-    variation_spec = state.experiment_info_fields.get("Variation")
-    if variation_spec is None:
-        return 0
-    variation_spec.varies = True
-    written = 0
-    for sample_number in state.sample_numbers():
-        if _is_filled(variation_spec.per_sample_values.get(sample_number)):
-            continue
-        label = compute_variation_label(state, sample_number, delimiter)
-        if not label:
-            continue
-        variation_spec.per_sample_values[sample_number] = label
-        variation_spec.per_sample_provenance[sample_number] = FieldProvenance(source="computed")
-        written += 1
-    return written
-
-
-def auto_fill_variation_column(state: ExperimentState, delimiter: str = "_") -> int:
-    """On-demand FULL recompute of the Variation column - powers gui_components'
-    "Auto-fill Variation" button. First clears every "computed"-sourced value (never a
-    manually-typed one - same discard-only-what-this-source-wrote pattern as
-    apply_variation_template), then calls update_variation_column so every sample's
-    label is freshly derived from its CURRENT varying-field values, not just the ones
-    that happened to be empty. Returns how many slots were (re)written."""
-    variation_spec = state.experiment_info_fields.get("Variation")
-    if variation_spec is not None:
-        clear_autofilled_value(variation_spec, {"computed"})
-    return update_variation_column(state, delimiter)
-
-
-def populate_column_from_first(spec: ProcessFieldSpec, sample_numbers: list[int]) -> int:
-    """Copies the first sample's value (in `sample_numbers` order) into every other
-    sample for this one field - powers the Varying Fields matrix's per-column "populate
-    down" button, a time-saver for the common case where most samples share one value
-    (e.g. every sample spun at "1000 rpm" except a couple of outliers) and typing it once
-    then adjusting the few that differ is faster than typing it N times. Deliberately
-    OVERWRITES every other sample's existing value - this is a one-shot bulk action the
-    user explicitly triggers, not a no-clobber autofill. Forces spec.varies = True first
-    (mirrors VaryingFieldsMatrix._on_variation_cell_change's own defensive forcing) so
-    this is safe to call even on a field whose per-sample scope hasn't been touched yet.
-    No-op (returns 0) if there's no first sample or its own value is still empty - nothing
-    to copy yet."""
-    if not sample_numbers:
-        return 0
-    spec.varies = True
-    first_value = spec.per_sample_values.get(sample_numbers[0])
-    if not _is_filled(first_value):
-        return 0
-    written = 0
-    for sample_number in sample_numbers[1:]:
-        set_field_manual(spec, first_value, sample_number=sample_number)
-        written += 1
-    return written
-
-
-def relevant_field_keys_for_process(process: ProcessInstance) -> set[str]:
-    """Field keys process.config CURRENTLY generates an Excel column for - i.e. what a
-    fresh rebuild_field_specs() would sync today, reusing the same header-generation
-    machinery rather than duplicating sheet_experiment.py's config-gating logic.
-
-    sync_field_specs_from_columns is deliberately additive-only (a field_spec, once
-    created, is never deleted - see its own docstring), so an optional block toggled on
-    then off again (e.g. the "Vacuum Quenching" checkbox) leaves its field_specs sitting
-    in process.field_specs forever: harmless for stored values (nothing is lost, and
-    re-checking the box brings the old value straight back), but wrong for anything that
-    iterates field_specs directly - it would still count/show fields the current config
-    no longer has a column for. Callers that count or display fields (progress, nudge
-    queue, ProcessFieldsPanel) should filter through this first; callers that only care
-    about not losing data (Excel export's column_map, which is rebuilt from the live
-    config at generation time anyway) don't need it."""
-    workbook = Workbook()
-    add_experiment_sheet(
-        workbook,
-        [
-            {"process": "Experiment Info"},
-            {"process": process.process_type, "config": dict(process.config)},
-        ],
-        is_testing=False,
-    )
-    column_map = build_column_map(workbook.active)
-    return {field_key for (sequence_index, field_key) in column_map if sequence_index == 1}
-
-
-def relevant_field_specs(process: ProcessInstance) -> dict[str, ProcessFieldSpec]:
-    """process.field_specs filtered to keys relevant_field_keys_for_process still backs -
-    see that function's docstring for why this filtering is needed."""
-    relevant = relevant_field_keys_for_process(process)
-    return {key: spec for key, spec in process.field_specs.items() if key in relevant}
-
-
-# ---------------------------------------------------------------------------
-# Material-gated progress bar. A process only counts toward the denominator if it is not
-# material-gated, or is material-gated and has "Material name" filled - see
-# ProcessInstance.counts_toward_progress(). Field-level counting is done in alias-grouped
-# "progress units" (alias_config.resolve_progress_units) so config-dependent field
-# renaming (e.g. single- vs multi-step Spin Coating rotation fields) doesn't double-count.
-# Scoped to process_sequence only - Experiment Info fields are not counted (not mentioned
-# in the material-gating spec, and typically filled at experiment setup, not per-process).
-# ---------------------------------------------------------------------------
-
-
-def compute_process_progress(
-    process: ProcessInstance, alias_groups: list[dict] | None = None
-) -> tuple[int, int]:
-    """(filled_units, total_units) for one process, after alias-group merging. (0, 0) if
-    the process is material-gated and has no material yet (excluded entirely, per the
-    material-gating rule - matches the real NOMAD parser, which skips such processes).
-    Fields with required_for_progress=False are dropped before unit resolution, so they
-    never appear in the denominator OR numerator - the user-facing "this field doesn't
-    matter" opt-out (see set_field_required_for_progress). Also excludes fields whose
-    config-gated column no longer exists (see relevant_field_specs) - e.g. an optional
-    checkbox (Vacuum Quenching, ...) that was checked then unchecked again, whose
-    field_specs otherwise linger forever without this filter."""
-    if not process.counts_toward_progress():
-        return (0, 0)
-    specs = relevant_field_specs(process)
-    field_keys = [key for key, spec in specs.items() if spec.required_for_progress]
-    units = resolve_progress_units(process.process_type, field_keys, alias_groups)
-    filled = sum(1 for unit in units if any(specs[key].is_filled() for key in unit))
-    return (filled, len(units))
-
-
-def compute_experiment_progress(
-    state: ExperimentState, alias_groups: list[dict] | None = None
-) -> tuple[int, int]:
-    """(filled_units, total_units) summed across every process in the sequence."""
-    total_filled = 0
-    total_units = 0
-    for process in state.process_sequence:
-        filled, total = compute_process_progress(process, alias_groups)
-        total_filled += filled
-        total_units += total
-    return (total_filled, total_units)
-
-
-def progress_band(filled: int, total: int) -> str:
-    """Coarse completion band for ProgressBarWidget's color-coding: 'red' at 1/3 full or
-    less, 'yellow' below 2/3, 'green' at 90% or more, 'blue' in between. An empty
-    denominator (nothing counts toward progress yet) is treated as 'red'."""
-    if total <= 0:
-        return "red"
-    ratio = filled / total
-    if ratio <= 1 / 3:
-        return "red"
-    if ratio < 2 / 3:
-        return "yellow"
-    if ratio < 0.9:
-        return "blue"
-    return "green"
-
-
-def compute_experiment_info_progress(state: ExperimentState) -> tuple[int, int]:
-    """(filled, total) for state.experiment_info_fields, excluding computed-only keys
-    (Variation/Nomad ID/Sample) and fields the user has marked required_for_progress=False
-    - the same filter ExperimentInfoPanel uses to decide what it renders (plus the
-    opt-out). Used to show a completion percentage next to the Experiment Info row's
-    title."""
-    relevant = [
-        spec
-        for key, spec in state.experiment_info_fields.items()
-        if key not in EXPERIMENT_INFO_COMPUTED_KEYS and spec.required_for_progress
-    ]
-    filled = sum(1 for spec in relevant if spec.is_filled())
-    return (filled, len(relevant))
-
-
-# ---------------------------------------------------------------------------
-# Nudge queue - guided popup flow prioritizing empty/unfilled fields over already-filled
-# ones (replaces plain random spot-checking), ending with a summary of remaining gaps.
-# Outlier flagging on filled values (ProcessFieldSpec.is_outlier, set during autofill
-# above) still applies separately and is queued after the missing-field items.
-#
-# Scoped to non-varying fields only: a varying field's "value" is per-sample
-# (per_sample_values), which doesn't map onto this queue's single-value edit widget: the
-# VaryingFieldsMatrix is already the visible, editable surface for those. Unlike the
-# progress bar, this queue does NOT exclude material-gated processes with an empty
-# material field - the point of nudging is to help the user close exactly that kind of
-# gap, not hide it because the progress bar isn't counting it yet.
-# ---------------------------------------------------------------------------
-
-
-class NudgeItem(BaseModel):
-    sequence_index: int
-    process_type: str
-    field_key: str
-    kind: Literal["missing", "outlier"]
-
-
-def build_nudge_queue(state: ExperimentState, max_items: int | None = None) -> list[NudgeItem]:
-    """Missing fields first, grouped by process with the worst gaps (most missing fields)
-    first, then outlier-flagged filled fields in sequence order. max_items caps the total
-    queue length (None = no cap) - kept as a parameter so the strategy is easy to retune,
-    per the product owner's expectation that this gets tuned after real feedback. Fields
-    with required_for_progress=False are skipped entirely - marking a field "not
-    required" means don't nag about it either, not just don't count it. Also skips fields
-    whose config-gated column no longer exists (see relevant_field_specs) - otherwise an
-    unchecked optional block (Vacuum Quenching, ...) that was ever checked once would nag
-    forever about a field the user can no longer even see."""
-    processes_with_missing: list[tuple[ProcessInstance, list[str]]] = []
-    for process in state.process_sequence:
-        missing_keys = [
-            key
-            for key, spec in relevant_field_specs(process).items()
-            if not spec.varies and not spec.is_filled() and spec.required_for_progress
-        ]
-        if missing_keys:
-            processes_with_missing.append((process, missing_keys))
-    processes_with_missing.sort(key=lambda pair: len(pair[1]), reverse=True)
-
-    missing_items = [
-        NudgeItem(
-            sequence_index=process.sequence_index,
-            process_type=process.process_type,
-            field_key=field_key,
-            kind="missing",
-        )
-        for process, missing_keys in processes_with_missing
-        for field_key in missing_keys
-    ]
-
-    outlier_items = [
-        NudgeItem(
-            sequence_index=process.sequence_index,
-            process_type=process.process_type,
-            field_key=field_key,
-            kind="outlier",
-        )
-        for process in state.process_sequence
-        for field_key, spec in relevant_field_specs(process).items()
-        if not spec.varies and spec.is_outlier and spec.is_filled() and spec.required_for_progress
-    ]
-
-    queue = missing_items + outlier_items
-    return queue if max_items is None else queue[:max_items]
-
-
-def build_missing_fields_summary(state: ExperimentState) -> list[tuple[ProcessInstance, int]]:
-    """Every process that still has missing REQUIRED fields (varying or not - uses the
-    same is_filled() the progress bar uses; excludes required_for_progress=False fields
-    and config-gated-away fields, same as the progress bar - see relevant_field_specs),
-    with a count of how many. Always the LAST popup shown in the nudge flow, regardless
-    of queue length."""
-    summary = []
-    for process in state.process_sequence:
-        missing_count = sum(
-            1
-            for spec in relevant_field_specs(process).values()
-            if not spec.is_filled() and spec.required_for_progress
-        )
-        if missing_count:
-            summary.append((process, missing_count))
-    return summary
-
-
-# ---------------------------------------------------------------------------
-# Excel finalization - reuses Excel_creator's ExperimentExcelBuilder exactly for the
-# header/guide/citation sheets, then smart_databaser writes real data rows (mother +
-# child) itself, never Excel_creator's single fabricated is_testing row.
-# ---------------------------------------------------------------------------
-
-PARENT_ID_COLUMN_KEY = "Parent ID"
-
-
-def enumerate_sample_rows(state: ExperimentState) -> list[tuple[int, int | None]]:
-    """(sample_number, child_index) pairs in output row order: each sample's mother row
-    (child_index=None) first, then its children 1..child_count, per sample in
-    state.samples order."""
-    rows: list[tuple[int, int | None]] = []
-    for sample in state.samples:
-        rows.append((sample.sample_number, None))
-        rows.extend(
-            (sample.sample_number, child_index) for child_index in range(1, sample.child_count + 1)
-        )
-    return rows
-
-
-def subbatch_for_sample(state: ExperimentState, sample_number: int) -> str | None:
-    """Subbatch is never manually typed - it always equals the sample's variation
-    Subbatch (Sample Setup panel's SamplePlan.variation_group_index), 1-based, per the
-    product decision that Subbatch numbers should just match the Subbatch a sample was
-    set up under. Returns None if sample_number isn't in state.samples (defensive -
-    shouldn't happen via normal flows)."""
-    for sample in state.samples:
-        if sample.sample_number == sample_number:
-            return str(sample.variation_group_index + 1)
-    return None
-
-
-def compute_nomad_id(state: ExperimentState, sample_number: int, child_index: int | None) -> str:
-    """Best-effort ID scheme built only from fields this model tracks (Project_Name,
-    Batch, Subbatch, Sample) plus a '_C-{child_index}' suffix for child rows. Subbatch is
-    computed via subbatch_for_sample, not read from experiment_info_fields (see
-    EXPERIMENT_INFO_COMPUTED_KEYS).
-
-    UNVERIFIED against the real NOMAD parser's exact expected format: the one real
-    historical file inspected during planning (20260603_Batch2028.xlsx) embeds an extra
-    numeric segment ("HZB_CsFA_8_2028_1_C-0") that doesn't map to any field this app
-    currently tracks (Subbatch was empty in that row, so the "8" is neither Batch nor
-    Subbatch - likely some upload/experiment number not modeled here). Confirm/adjust
-    this scheme with a Data Steward before relying on it in production, same as the
-    Parent ID column-position assumption."""
-    parts = []
-    for key in ("Project_Name", "Batch"):
-        spec = state.experiment_info_fields.get(key)
-        if spec is not None and _is_filled(spec.value):
-            parts.append(str(spec.value))
-    subbatch = subbatch_for_sample(state, sample_number)
-    if subbatch is not None:
-        parts.append(subbatch)
-    parts.append(str(sample_number))
-    nomad_id = "HZB_" + "_".join(parts)
-    if child_index is not None:
-        nomad_id += f"_C-{child_index}"
-    return nomad_id
-
-
-def _resolve_experiment_info_cell(
-    state: ExperimentState, field_key: str, sample_number: int
-) -> Any:
-    spec = state.experiment_info_fields.get(field_key)
-    if spec is None:
-        return None
-    if spec.varies:
-        return spec.per_sample_values.get(sample_number)
-    return spec.value
-
-
-def _resolve_process_cell(
-    state: ExperimentState, sequence_index: int, field_key: str, sample_number: int
-) -> Any:
-    try:
-        process = state.get_process(sequence_index)
-    except KeyError:
-        return None
-    spec = process.field_specs.get(field_key)
-    if spec is None:
-        return None
-    if spec.varies:
-        return spec.per_sample_values.get(sample_number)
-    return spec.value
-
-
-def resolve_cell_value(
-    state: ExperimentState,
-    sequence_index: int,
-    field_key: str,
-    sample_number: int,
-    child_index: int | None,
-) -> Any:
-    """A varying field's per-sample value is shared by a sample's mother and every child
-    row (children inherit the same process-column/Experiment Info values as their
-    mother, per the real file's structure) - child_index is accepted for a uniform
-    per-row call signature (see generate_full_workbook) but not used to vary the result;
-    nothing in this app's data model currently varies by child_index."""
-    if sequence_index == 0:
-        return _resolve_experiment_info_cell(state, field_key, sample_number)
-    return _resolve_process_cell(state, sequence_index, field_key, sample_number)
-
-
-def append_parent_id_column(worksheet: Worksheet) -> int:
-    """Appends 'Parent ID' at the end of the worksheet rather than splicing it into the
-    Experiment Info block, to avoid disturbing sheet_experiment.py's existing data
-    validations/merged ranges (which reference fixed column letters computed at
-    generation time). Assumes NOMAD's parser matches columns by header text, not
-    position - worth a sanity check with a Data Steward once this is live."""
-    column_index = worksheet.max_column + 1
-    worksheet.cell(row=1, column=column_index, value="Experiment Info")
-    worksheet.cell(row=2, column=column_index, value=PARENT_ID_COLUMN_KEY)
-    return column_index
-
-
-def generate_full_workbook(state: ExperimentState) -> Workbook:
-    """Full 3-sheet workbook (Experiment Data + Data Entry Guide + How to Cite) via
-    Excel_creator's own ExperimentExcelBuilder, then real mother+child data rows written
-    by smart_databaser itself. Nomad ID, "Sample", "Subbatch", and Parent ID are always
-    freshly computed at write time from sample_number/child_index (never sourced from
-    field_specs, never no-clobbered) - they're derived identifiers, not user data, so
-    requiring the user to manually mark them varying and re-enter the same numbers per
-    row would be redundant.
-
-    The Parent ID column itself is only appended when at least one sample actually has
-    children (child_count > 0) - the per-sample child-row (diced-pixel) UI was removed
-    from SampleSetupPanel a while back, so for the overwhelming majority of experiments
-    every sample has child_count == 0 and Parent ID would always be a fully blank trailing
-    column with no possible content; product feedback confirmed that blank column reads as
-    noise, not a placeholder for a future need."""
-    builder = ExperimentExcelBuilder(process_sequence_to_dicts(state), is_testing=False)
-    builder.build_excel()
-    workbook = builder.workbook
-    worksheet = workbook["Experiment Data"]
-    column_map = build_column_map(worksheet)
-    has_children = any(sample.child_count > 0 for sample in state.samples)
-    parent_id_col = append_parent_id_column(worksheet) if has_children else None
-    nomad_id_col = column_map.get((0, "Nomad ID"))
-    sample_col = column_map.get((0, "Sample"))
-    subbatch_col = column_map.get((0, "Subbatch"))
-
-    mother_nomad_ids: dict[int, str] = {}
-    for row_offset, (sample_number, child_index) in enumerate(enumerate_sample_rows(state)):
-        row = 3 + row_offset
-        nomad_id = compute_nomad_id(state, sample_number, child_index)
-        if child_index is None:
-            mother_nomad_ids[sample_number] = nomad_id
-
-        for (sequence_index, field_key), col in column_map.items():
-            if sequence_index == 0 and field_key in ("Nomad ID", "Sample", "Subbatch"):
-                continue
-            value = resolve_cell_value(state, sequence_index, field_key, sample_number, child_index)
-            if value is not None:
-                worksheet.cell(row=row, column=col, value=value)
-
-        if nomad_id_col is not None:
-            worksheet.cell(row=row, column=nomad_id_col, value=nomad_id)
-        if sample_col is not None:
-            worksheet.cell(row=row, column=sample_col, value=sample_number)
-        if subbatch_col is not None:
-            worksheet.cell(
-                row=row, column=subbatch_col, value=subbatch_for_sample(state, sample_number)
-            )
-        if child_index is not None and parent_id_col is not None:
-            worksheet.cell(row=row, column=parent_id_col, value=mother_nomad_ids.get(sample_number))
-
-    return workbook
-
-
-def workbook_to_bytes(workbook: Workbook) -> bytes:
-    buffer = io.BytesIO()
-    workbook.save(buffer)
-    return buffer.getvalue()
-
-
-def build_experiment_filename(state: "ExperimentState | None" = None) -> str:
-    """YYYYMMDD_HHMMSS[_<Project>_<Batch>]_experiment_file.xlsx. The date prefix and the
-    "experiment_file.xlsx" ending are the convention NOMAD's parser knows; the time (and the
-    project/batch when the state is given) keep two experiments uploaded on the same day into
-    the same NOMAD upload from replacing each other's raw file."""
-    parts = [datetime.now().strftime("%Y%m%d_%H%M%S")]
-    if state is not None:
-        for key in ("Project_Name", "Batch"):
-            spec = state.experiment_info_fields.get(key)
-            if spec is not None and _is_filled(spec.value):
-                parts.append(re.sub(r"[^A-Za-z0-9._-]+", "-", str(spec.value)).strip("-"))
-    return "_".join(p for p in parts if p) + "_experiment_file.xlsx"
 
 
 # ---------------------------------------------------------------------------
