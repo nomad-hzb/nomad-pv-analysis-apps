@@ -79,7 +79,7 @@ def test_nomad_load_downloads_detector_files(monkeypatch, make_tiff, voronoi_fil
         "S1": [({"detector_data": ["sem/S1_a.tif", "sem/S1_b.tif"]}, {"upload_id": "U1"})],
         "S2": [({"detector_data": ["sem/S2_a.tif"]}, {"upload_id": "U2"})],
     }
-    monkeypatch.setattr(dm, "get_all_eqe", lambda url, token, ids, eqe_type: raw)
+    monkeypatch.setattr(dm, "get_all_of_type", lambda url, token, ids, entry_type: raw)
     fetched = []
 
     def fake_download(url, token, upload_id, path):

@@ -19,7 +19,7 @@ from hysprint_utils.api_calls import (
     get_sample_description,
 )
 from hysprint_utils.api_calls import (
-    get_all_eqe as get_all_xrd,
+    get_all_of_type as get_all_xrd,
 )
 from hysprint_utils.config import ENTRY_TYPES
 from hysprint_utils.error_handler import ErrorHandler
@@ -120,7 +120,7 @@ class XRDDataManager:
         """Fetch XRD measurements for the given batch IDs. Returns True on success."""
         sample_ids = get_ids_in_batch(self._url, self._token, batch_ids)
         descriptions = get_sample_description(self._url, self._token, list(sample_ids))
-        raw = get_all_xrd(self._url, self._token, sample_ids, eqe_type=MEASUREMENT_TYPE)
+        raw = get_all_xrd(self._url, self._token, sample_ids, MEASUREMENT_TYPE)
         if not raw:
             return False
         return self._build_from_raw(raw, descriptions)

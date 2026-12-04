@@ -26,7 +26,9 @@ unknown, not zero. Totals that leave out unknown items are shown as a lower boun
    batches and click *Load Data*. The status box then says how many process types and materials
    were found and how many entries of the cost reference were applied. It also says if the file is
    missing, if none of its costs is filled in, or which cells could not be used (those count as
-   missing).
+   missing). All selected batches are read in one request; a batch with an unusual entry (a
+   sample listed without its ID, or two batches with the same name) is still counted, with that
+   one item left out or the two merged.
 2. **Processes.** One row per batch and process type with the number of steps, the location(s)
    (gloveboxes or tools as typed in NOMAD), the *Process Cost* and the *Equipment Cost*.
    - The process cost is the cost the reference gives for that process type, once per batch.

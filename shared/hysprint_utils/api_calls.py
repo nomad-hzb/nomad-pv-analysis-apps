@@ -443,22 +443,75 @@ def get_batch_ids_with_authors(url, token, batch_type=ENTRY_TYPES["batch"]):
     return results
 
 
-def get_ids_in_batch(url, token, batch_ids, batch_type=ENTRY_TYPES["batch"]):
+def _batch_samples(url, token, batch_ids, batch_type):
+    """[(batch name or None, [sample lab_id, ...]), ...] for every batch entry NOMAD returns
+    (one paginated query). An "entities" item without a lab_id is skipped; the name is None
+    when the entry carries none of the requested names. batch_type None means the configured
+    ENTRY_TYPES["batch"], looked up at call time."""
+    batch_type = batch_type or ENTRY_TYPES["batch"]
     query = {
         "required": {"data": "*"},
         "owner": "visible",
-        "query": {"results.eln.lab_ids:any": batch_ids, "entry_type": batch_type},
+        "query": {"results.eln.lab_ids:any": list(batch_ids), "entry_type": batch_type},
         "pagination": {"page_size": 100},
     }
     data = query_all(url, token, "entries/archive/query", query)
     if len(data) != len(batch_ids):
         logger.warning("asked for %d batches, NOMAD returned %d", len(batch_ids), len(data))
-    sample_ids = []
-    for d in data:
-        dd = d["archive"]["data"]
-        if "entities" in dd:
-            sample_ids.extend([s["lab_id"] for s in dd["entities"]])
-    return sample_ids
+    wanted = set(batch_ids)
+    found = []
+    for entry in data:
+        archive_data = entry["archive"]["data"]
+        names = archive_data.get("lab_id") or []
+        names = names if isinstance(names, list) else [names]
+        name = next((n for n in names if n in wanted), None)
+        samples = []
+        for entity in archive_data.get("entities", []):
+            lab_id = entity.get("lab_id") if isinstance(entity, dict) else None
+            if lab_id:
+                samples.append(lab_id)
+            else:
+                logger.warning("Batch %s: an entities item without a lab_id was skipped", name)
+        found.append((name, samples))
+    return found
+
+
+def get_ids_per_batch(url, token, batch_ids, batch_type=None):
+    """{batch_id: [sample lab_id, ...]} for the requested batches, in one paginated query.
+
+    Tolerant of real data: a batch NOMAD does not return is missing from the result (logged),
+    an "entities" item without a lab_id is skipped, two batch entries with the same name are
+    merged (logged by name), and each sample is listed once per batch.
+    """
+    if not batch_ids:
+        return {}
+    per_batch: dict = {}
+    names_seen: list = []
+    for name, samples in _batch_samples(url, token, batch_ids, batch_type):
+        if name is None and len(batch_ids) == 1:
+            name = batch_ids[0]
+        if name is None:
+            logger.warning("A batch entry without one of the requested names was skipped")
+            continue
+        names_seen.append(name)
+        merged = per_batch.setdefault(name, [])
+        merged.extend(s for s in samples if s not in merged)
+    duplicates = sorted({n for n in names_seen if names_seen.count(n) > 1})
+    if duplicates:
+        logger.warning("Duplicate batch name(s) %s: their samples are merged", duplicates)
+    missing = [b for b in batch_ids if b not in per_batch]
+    if missing:
+        logger.warning("NOMAD returned no batch entry for %s", missing)
+    return {b: per_batch[b] for b in batch_ids if b in per_batch}
+
+
+def get_ids_in_batch(url, token, batch_ids, batch_type=None):
+    """Sample lab_ids of the requested batches as one list, each sample once. Tolerant like
+    get_ids_per_batch, and it also keeps the samples of a batch entry without a name."""
+    if not batch_ids:
+        return []
+    found = _batch_samples(url, token, batch_ids, batch_type)
+    return list(dict.fromkeys(s for _name, samples in found for s in samples))
 
 
 def get_entry_data(url, token, entry_id):
@@ -772,9 +825,15 @@ def get_linked_entries(url, token, sample_ids, query, required=None, page_size=D
     )
 
 
-def get_all_JV(url, token, sample_ids, jv_type=ENTRY_TYPES["jv"]):
-    linked_data = get_linked_entries(url, token, sample_ids, {"entry_type": jv_type})
+def get_all_of_type(url, token, sample_ids, entry_type):
+    """{sample lab_id: [(archive data, archive metadata), ...]} of every entry of entry_type
+    that references one of sample_ids (an entry of several samples is listed under each)."""
+    linked_data = get_linked_entries(url, token, sample_ids, {"entry_type": entry_type})
     return _index_linked_data_by_sample(linked_data)
+
+
+def get_all_JV(url, token, sample_ids, jv_type=ENTRY_TYPES["jv"]):
+    return get_all_of_type(url, token, sample_ids, jv_type)
 
 
 def get_all_measurements_except_JV(url, token, sample_ids):
@@ -794,8 +853,8 @@ def get_all_measurements_except_JV(url, token, sample_ids):
 
 
 def get_all_eqe(url, token, sample_ids, eqe_type=ENTRY_TYPES["eqe"]):
-    linked_data = get_linked_entries(url, token, sample_ids, {"entry_type": eqe_type})
-    return _index_linked_data_by_sample(linked_data)
+    """EQE entries; for any other type use get_all_of_type."""
+    return get_all_of_type(url, token, sample_ids, eqe_type)
 
 
 def get_all_mppt(url, token, sample_ids, mppt_type=ENTRY_TYPES["mppt"]):
