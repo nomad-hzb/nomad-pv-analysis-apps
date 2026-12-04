@@ -10,7 +10,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 import pytest
 import requests
 
-from hysprint_utils import api_calls, auth_manager, config, north
+from hysprint_utils import api_calls, api_session, auth_manager, config, north
 
 HUB = "https://oasis.test/nomad-oasis/north/hub/home"
 
@@ -80,11 +80,11 @@ def test_hint_outside_north_asks_for_a_new_token_file(monkeypatch):
 
 def test_both_sessions_carry_the_hook():
     for session in (api_calls.SESSION, api_calls.WRITE_SESSION):
-        assert api_calls._explain_expired_token in session.hooks["response"]
+        assert api_session._explain_expired_token in session.hooks["response"]
 
 
 def test_expired_token_error_keeps_the_401_and_adds_the_hint(in_north):
-    response = api_calls._explain_expired_token(_response(401, {"detail": "Expired token."}))
+    response = api_session._explain_expired_token(_response(401, {"detail": "Expired token."}))
     with pytest.raises(requests.HTTPError) as caught:
         response.raise_for_status()
     first_line, hint = str(caught.value).split("\n")
@@ -95,14 +95,14 @@ def test_expired_token_error_keeps_the_401_and_adds_the_hint(in_north):
 
 def test_other_errors_are_unchanged(in_north):
     for status, body in [(401, {"detail": "Not authenticated"}), (500, {"detail": "boom"})]:
-        response = api_calls._explain_expired_token(_response(status, body))
+        response = api_session._explain_expired_token(_response(status, body))
         with pytest.raises(requests.HTTPError) as caught:
             response.raise_for_status()
         assert "\n" not in str(caught.value)
 
 
 def test_a_success_still_passes(in_north):
-    response = api_calls._explain_expired_token(_response(200, {"data": []}))
+    response = api_session._explain_expired_token(_response(200, {"data": []}))
     response.raise_for_status()
 
 
@@ -146,7 +146,7 @@ def test_login_panel_status_adds_the_hint(in_north, monkeypatch):
     manager.status_callback = lambda message, color=None: messages.append(message)
     manager.current_token = "old-token"
 
-    expired = api_calls._explain_expired_token(_response(401, {"detail": "Expired token."}))
+    expired = api_session._explain_expired_token(_response(401, {"detail": "Expired token."}))
     monkeypatch.setattr(api_calls.SESSION, "get", lambda *a, **k: expired)
     with pytest.raises(requests.HTTPError):
         manager.verify_token()
