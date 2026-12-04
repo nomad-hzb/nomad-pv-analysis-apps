@@ -380,6 +380,54 @@ def test_pip_install_has_network_and_overall_timeouts(bs, monkeypatch):
     assert args[-1] == "somepkg"
 
 
+def _dist(name, version, from_url=False):
+    return SimpleNamespace(
+        metadata={"Name": name}, version=version, read_text=lambda _f: "{}" if from_url else None
+    )
+
+
+def test_constraints_keep_installed_packages_and_pin_only_missing_ones(bs, monkeypatch):
+    installed = [_dist("NumPy", "2.5.5"), _dist("scikit_learn", "1.8"), _dist("an-app", "1", True)]
+    monkeypatch.setattr(bs.importlib.metadata, "distributions", lambda: installed)
+    (bs.REPO_ROOT / "constraints.txt").write_text(
+        "# note\nscikit-learn==1.9.1\nlmfit==1.3.4  # why\nan_app==9\n", encoding="utf-8"
+    )
+    assert bs._constraint_lines() == ["NumPy==2.5.5", "scikit_learn==1.8", "lmfit==1.3.4"]
+
+
+@pytest.mark.parametrize(
+    ("first_output", "runs"),
+    [
+        ("ERROR: ResolutionImpossible: for help", 2),  # the app needs other versions
+        ("WARNING: Retrying (Retry(total=0\nERROR: ResolutionImpossible: for help", 1),  # offline
+        ("ERROR: something else", 1),
+    ],
+)
+def test_pip_install_drops_the_fixed_versions_only_on_a_conflict(
+    bs, monkeypatch, first_output, runs
+):
+    calls = []
+
+    def run(args, **kwargs):
+        calls.append("-c" in args)
+        done = len(calls) == 2
+        return subprocess.CompletedProcess(args, 0 if done else 1, "", "" if done else first_output)
+
+    monkeypatch.setattr(bs.subprocess, "run", run)
+    code, _ = bs._pip_install("somepkg")
+    assert calls == [True, False][:runs]
+    assert code == (0 if runs == 2 else 1)
+
+
+def test_a_broken_package_does_not_stop_the_install(bs, monkeypatch, caplog):
+    monkeypatch.setattr(bs.importlib.metadata, "distributions", lambda: 1 / 0)
+    monkeypatch.setattr(
+        bs.subprocess, "run", lambda args, **kw: subprocess.CompletedProcess(args, 0, "", "")
+    )
+    assert bs._pip_install("somepkg") == (0, "")
+    assert "without fixed versions" in caplog.text
+
+
 def test_pip_install_timeout_is_a_failed_install(bs, monkeypatch):
     def run(args, **kwargs):
         raise subprocess.TimeoutExpired(args, kwargs["timeout"])
