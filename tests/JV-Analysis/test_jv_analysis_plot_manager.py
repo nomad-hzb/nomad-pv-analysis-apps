@@ -270,13 +270,13 @@ def _points(fig):
 def _jv_line(row):
     pce = "n/a" if pd.isna(row["PCE(%)"]) else f"{row['PCE(%)']:.2f}%"
     return (
-        f"Voc: {row['Voc(V)']:.3f} V, Jsc: {abs(row['Jsc(mA/cm2)']):.2f} mA/cm², "
+        f"Voc: {row['Voc(V)']:.3f} V, Jsc: {row['Jsc(mA/cm2)']:.2f} mA/cm², "
         f"FF: {row['FF(%)']:.1f}%, PCE: {pce}"
     )
 
 
-def test_jv_line_reads_the_row_with_jsc_as_a_magnitude(hover_df):
-    assert _jv_line(hover_df.iloc[0]) == "Voc: 1.000 V, Jsc: 20.00 mA/cm², FF: 70.0%, PCE: 10.00%"
+def test_jv_line_reads_the_row_with_jsc_negative(hover_df):
+    assert _jv_line(hover_df.iloc[0]) == "Voc: 1.000 V, Jsc: -20.00 mA/cm², FF: 70.0%, PCE: 10.00%"
     assert _jv_line(hover_df.iloc[1]).endswith("PCE: n/a")
 
 
@@ -285,7 +285,7 @@ def _check(fig_or_figs, df, columns=("PCE(%)",)):
     expected = {}
     for column in columns:
         rows = df.dropna(subset=[column])
-        values = rows[column].abs() if column.startswith("Jsc") else rows[column]
+        values = rows[column]
         for value, (_, row) in zip(values, rows.iterrows(), strict=False):
             expected[float(value)] = {label: str(row[col]) for label, col in HOVER.items()}
             expected[float(value)][JV_LINE] = _jv_line(row)

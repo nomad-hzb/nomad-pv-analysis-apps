@@ -98,6 +98,40 @@ def test_an_empty_filter_list_applies_no_filter_but_none_means_the_defaults(mana
     assert (len(kept), len(omitted)) == (1, 1)
 
 
+def test_dark_measurements_are_left_out_even_without_filters(manager):
+    jvc, _ = manager._build_from_raw(
+        _raw(cells=("a_Reverse_Light", "a_Reverse_Dark", "b_Reverse_Light")), ["HZB_Batch_1_C-1"]
+    )
+    jvc.loc[2, "status"] = "D1"  # dark by its file name, light by its cell name
+    manager.data["jvc"] = jvc
+    kept, omitted, options = manager.apply_filters([], "Both", None)
+    assert kept["cell"].tolist() == ["a"]
+    assert omitted["filter_reason"].tolist() == ["dark measurement"] * 2
+    assert options == ["dark measurements (2 filtered)"]
+    summary = manager.generate_summary_statistics(jvc)
+    assert summary == manager.generate_summary_statistics(jvc.iloc[[0]])
+
+
+def test_filtered_out_scans_do_not_come_back_through_their_twin(manager, tmp_path):
+    # the same device measured twice (same names, same status), then once in the dark
+    raw = _raw(cells=("a_Reverse_Light", "a_Reverse_Light", "a_Forward_Light", "a_Reverse_Dark"))
+    jvc, curves = manager._build_from_raw(raw, ["HZB_Batch_1_C-1"])
+    jvc["PCE(%)"] = [15.0, 45.0, 14.0, 0.0]  # the second scan fails PCE < 40
+    manager.data.update(jvc=jvc, curves=curves)
+    kept, _, _ = manager.apply_filters([("PCE(%)", "<", "40")], "Reverse", None)
+    assert kept["measurement"].tolist() == [0]
+    assert set(manager.data["filtered_curves"]["measurement"]) == {0}
+
+    figs, _ = plotting_string_action(
+        [("JV Curve", "Best device overall", "Hide JV summary")],
+        (kept, jvc, curves),
+        (manager.data["junk"], [], False, str(tmp_path), []),
+        is_voila=True,
+    )
+    drawn = [t for t in figs[0].data if "lines" in (t.mode or "")]
+    assert len(drawn) == 1
+
+
 def test_selecting_no_samples_keeps_nothing(manager):
     manager = _filtered_manager(manager)
     kept, omitted, _ = manager.apply_filters([], "Both", [])
@@ -131,7 +165,7 @@ def _jvc(direction_values=("Reverse", "Forward"), pce=15.0):
                 "PCE(%)": pce,
                 "V_mpp(V)": 0.8,
                 "J_mpp(mA/cm2)": -18.0,
-                "P_mpp(mW/cm2)": -14.4,
+                "P_mpp(mW/cm2)": 14.4,
                 "R_series(Ohmcm2)": 4.0,
                 "R_shunt(Ohmcm2)": 1000.0,
                 "sample": "S1",
