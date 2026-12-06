@@ -46,6 +46,8 @@ have been uploaded and processed can only be removed in NOMAD itself.
    - It then finds the NOMAD upload of each sample, builds one zip per upload, uploads it and
      waits until NOMAD has processed it. A progress bar shows the uploads; every upload ends
      with "processed" or "FAILED" and the reason. "Done!" is shown only if all succeeded.
+   - If the server refuses a zip because it is too large, the app sends the files in several
+     smaller zips. Only a single file that is too large on its own cannot be uploaded.
    - Samples without a NOMAD entry are reported and their files are not uploaded.
 
 ## How files are named

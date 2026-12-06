@@ -24,6 +24,7 @@ from data_manager import (
     split_json_by_sample,
     state,
     unavailable_files,
+    upload_in_parts,
 )
 from IPython.display import display
 
@@ -816,14 +817,20 @@ def upload_files_for_samples(sample_files_dict, file_type_dict, uploaded_files_d
 
         def on_poll(waited, max_wait, base=base):
             # asymptotic: advances at every poll, never reaches the next upload's share
-            progress.value = base + 0.1 + 0.85 * (1 - 0.5 ** (waited / 10))
+            # (max: each further part of a split zip starts waiting from 0 again)
+            share = base + 0.1 + 0.85 * (1 - 0.5 ** (waited / 10))
+            progress.value = max(progress.value, share)
+
+        def put(content, upload_id=upload_id, on_poll=on_poll):
+            upload_raw_file_and_wait(
+                URL_API, TOKEN, upload_id, "data.zip", content, ZIP_MIME_TYPE, on_poll=on_poll
+            )
 
         try:
-            upload_raw_file_and_wait(
-                URL_API, TOKEN, upload_id, "data.zip", zip_bytes, ZIP_MIME_TYPE, on_poll=on_poll
-            )
+            parts = upload_in_parts(put, zip_bytes)
             with out_widget:
-                print(f"Upload {upload_id}: processed.")
+                note = f" (sent in {parts} parts)" if parts > 1 else ""
+                print(f"Upload {upload_id}: processed{note}.")
         except Exception as exc:
             logger.error("Upload to %s failed: %s", upload_id, exc)
             failed.append(upload_id)
