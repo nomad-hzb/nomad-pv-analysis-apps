@@ -62,9 +62,9 @@ class AppEntry:
     upload_id: str | None = None
     """When set, build the Voila link against this NOMAD upload instead of the dashboard's
     own upload (for apps that live in a separate upload, e.g. Projects apps). Must be the
-    full '<slug>-<id>' upload folder name (e.g. 'ml-img-cropper-11-DuFOohIVQ5aauygNxEOXyg'),
-    same as what get_uploads_path() derives for the dashboard's own upload -- the raw
-    alphanumeric ID shown in NOMAD GUI file-browser URLs is NOT enough on its own."""
+    bare 22-character NOMAD upload ID (e.g. 'DuFOohIVQ5aauygNxEOXyg'): the voila tool
+    serves uploads at uploads/<id>/ and no longer resolves the older '<slug>-<id>'
+    folder names (e.g. 'ml-img-cropper-11-DuFOohIVQ5aauygNxEOXyg')."""
 
 
 @dataclass(frozen=True)
@@ -437,7 +437,7 @@ def _build_projects() -> list[Project]:
                 "fa-crop",
                 upload_id=_project_upload_id(
                     "HYSPRINT_PROJECT_IMAGE_CROPPER_UPLOAD_ID",
-                    "ml-img-cropper-11-DuFOohIVQ5aauygNxEOXyg",
+                    "DuFOohIVQ5aauygNxEOXyg",
                 ),
             ),
             AppEntry(
@@ -448,7 +448,7 @@ def _build_projects() -> list[Project]:
                 "fa-vector-square",
                 upload_id=_project_upload_id(
                     "HYSPRINT_PROJECT_FEATURE_EXTRACTION_UPLOAD_ID",
-                    "ml-feature-extractor-41-XnIHIdrkTT6VFyxFD8a6Hg",
+                    "XnIHIdrkTT6VFyxFD8a6Hg",
                 ),
             ),
             AppEntry(
@@ -459,7 +459,7 @@ def _build_projects() -> list[Project]:
                 "fa-eye",
                 upload_id=_project_upload_id(
                     "HYSPRINT_PROJECT_PL_DEFECT_UPLOAD_ID",
-                    "ml-feature-extractor-41-XnIHIdrkTT6VFyxFD8a6Hg",
+                    "XnIHIdrkTT6VFyxFD8a6Hg",
                 ),
             ),
             AppEntry(
@@ -469,7 +469,7 @@ def _build_projects() -> list[Project]:
                 "Train/apply the ML model on the extracted PL features.",
                 "fa-brain",
                 upload_id=_project_upload_id(
-                    "HYSPRINT_PROJECT_ML_MODEL_UPLOAD_ID", "ml-labeling-31-sSP9nxKDRhax0cuBzsrvEA"
+                    "HYSPRINT_PROJECT_ML_MODEL_UPLOAD_ID", "sSP9nxKDRhax0cuBzsrvEA"
                 ),
             ),
             AppEntry(
@@ -480,7 +480,7 @@ def _build_projects() -> list[Project]:
                 "fa-project-diagram",
                 upload_id=_project_upload_id(
                     "HYSPRINT_PROJECT_CORRELATION_UPLOAD_ID",
-                    "ml-correlation-analysis-51-Jeb8HXjnSNy9T0-Z5VVbhA",
+                    "Jeb8HXjnSNy9T0-Z5VVbhA",
                 ),
             ),
             AppEntry(
@@ -491,7 +491,7 @@ def _build_projects() -> list[Project]:
                 "dataset back to NOMAD.",
                 "fa-object-group",
                 upload_id=_project_upload_id(
-                    "HYSPRINT_PROJECT_ROI_JV_UPLOAD_ID", "ml-mask-overlay-21-YRS7abDQS26o2NplzjBwKg"
+                    "HYSPRINT_PROJECT_ROI_JV_UPLOAD_ID", "YRS7abDQS26o2NplzjBwKg"
                 ),
             ),
             AppEntry(
@@ -502,7 +502,7 @@ def _build_projects() -> list[Project]:
                 "fa-th-large",
                 upload_id=_project_upload_id(
                     "HYSPRINT_PROJECT_SECTION1_UPLOAD_ID",
-                    "ml-feature-extractor-41-XnIHIdrkTT6VFyxFD8a6Hg",
+                    "XnIHIdrkTT6VFyxFD8a6Hg",
                 ),
             ),
             AppEntry(
@@ -513,7 +513,7 @@ def _build_projects() -> list[Project]:
                 "fa-chart-line",
                 upload_id=_project_upload_id(
                     "HYSPRINT_PROJECT_PROFILE_GENERATOR_UPLOAD_ID",
-                    "ml-labeling-profile-generator-7cFcNOQ7TGmUPpoXNKAFjA",
+                    "7cFcNOQ7TGmUPpoXNKAFjA",
                 ),
             ),
         )

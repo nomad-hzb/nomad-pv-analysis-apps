@@ -305,25 +305,25 @@ def test_a_group_header_closes_and_opens_its_cards():
     assert grid.layout.display in (None, "")
 
 
-def test_every_project_card_has_a_full_upload_folder_name_and_unique_names():
-    """A bare 22-character id cannot be opened; the folder is '<slug>-<id>'."""
+def test_every_project_card_has_a_bare_upload_id_and_unique_names():
+    """The voila tool serves uploads/<id>/; the old '<slug>-<id>' folder names 404."""
     import re
 
     names = []
     for project in PROJECTS:
         for app in project.apps:
-            assert re.fullmatch(r"ml-[a-z0-9-]+-[0-9]*-?[A-Za-z0-9_-]{22}", app.upload_id), app.name
+            assert re.fullmatch(r"[A-Za-z0-9_-]{22}", app.upload_id), app.name
             names.append(app.name)
     assert len(names) == len(set(names)) == 8
 
 
 def test_project_cards_open_exactly_the_paths_of_the_ml_uploads():
-    cropper = "ml-img-cropper-11-DuFOohIVQ5aauygNxEOXyg"
-    features = "ml-feature-extractor-41-XnIHIdrkTT6VFyxFD8a6Hg"
-    labeling = "ml-labeling-31-sSP9nxKDRhax0cuBzsrvEA"
-    correlation = "ml-correlation-analysis-51-Jeb8HXjnSNy9T0-Z5VVbhA"
-    mask = "ml-mask-overlay-21-YRS7abDQS26o2NplzjBwKg"
-    profiles = "ml-labeling-profile-generator-7cFcNOQ7TGmUPpoXNKAFjA"
+    cropper = "DuFOohIVQ5aauygNxEOXyg"
+    features = "XnIHIdrkTT6VFyxFD8a6Hg"
+    labeling = "sSP9nxKDRhax0cuBzsrvEA"
+    correlation = "Jeb8HXjnSNy9T0-Z5VVbhA"
+    mask = "YRS7abDQS26o2NplzjBwKg"
+    profiles = "7cFcNOQ7TGmUPpoXNKAFjA"
     expected = {
         "1. Image Cropper": (cropper, "image_cropper.ipynb"),
         "2. Feature Extraction": (features, "feature_extraction_app.ipynb"),

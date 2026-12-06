@@ -199,8 +199,9 @@ Oasis needs. The table after it explains each variable.
 # HYSPRINT_DASHBOARD_GROUP_ORDER = "Data Management,Device Characterization"
 
 # --- App Dashboard: the "Projects" cards (slot-die ML pipeline) ------------------------------
-# Each card links into a specific HZB upload. Set the upload folder ('<slug>-<id>') of your own copy, or set the
-# variable to the empty string to drop that card (all six empty: the section disappears).
+# Each card links into a specific HZB upload. Set the bare upload ID (22 characters, e.g.
+# 'DuFOohIVQ5aauygNxEOXyg', not the old '<slug>-<id>' folder name) of your own copy, or set the
+# variable to the empty string to drop that card (all eight empty: the section disappears).
 # HYSPRINT_PROJECT_IMAGE_CROPPER_UPLOAD_ID = ""
 # HYSPRINT_PROJECT_FEATURE_EXTRACTION_UPLOAD_ID = ""
 # HYSPRINT_PROJECT_PL_DEFECT_UPLOAD_ID = ""
@@ -297,11 +298,11 @@ Checklist for the dashboard itself:
 
 These are tracked, not silently broken. None of them block the core apps.
 
-**The "Projects" section of the App Dashboard will 404.** Its six cards
+**The "Projects" section of the App Dashboard will 404.** Its eight cards
 deep-link into specific HZB uploads (the slot-die-coater ML pipeline) that do
 not exist elsewhere. Each card's upload ID is overridable via a
 `HYSPRINT_PROJECT_*_UPLOAD_ID` variable, and setting one to an empty string
-drops that card - setting all six drops the section entirely. Deliberately not
+drops that card - setting all eight drops the section entirely. Deliberately not
 configured for CE-AME yet; see `apps/App_dashboard/data_manager.py`.
 
 **The nine `Electrochemical_analysis` notebooks have no bootstrap cell.** They
