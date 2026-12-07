@@ -136,14 +136,6 @@ CATEGORIES: dict[str, list[AppEntry]] = {
             "fa-chart-bar",
         ),
         AppEntry(
-            "Phoenix_batch_summary",
-            "phoenix_batch_summary.ipynb",
-            "Phoenix Batch Summary",
-            "One page per batch for the Phoenix project: variations, samples, JV boxplots "
-            "and best curves per sub-batch, with slide-ready downloads.",
-            "fa-file-image",
-        ),
-        AppEntry(
             "EQE_Analysis",
             "EQE_Analysis.ipynb",
             "EQE Analyzer",
@@ -327,6 +319,15 @@ CATEGORIES: dict[str, list[AppEntry]] = {
             "Estimate life cycle cost (processes, materials, labor, overhead) "
             "for selected batches, exported to an editable Excel workbook.",
             "fa-money-bill-alt",
+            experimental=True,
+        ),
+        AppEntry(
+            "Phoenix_batch_summary",
+            "phoenix_batch_summary.ipynb",
+            "Phoenix Batch Summary",
+            "One page per batch for the Phoenix project: variations, samples, JV boxplots "
+            "and best curves per sub-batch, with slide-ready downloads.",
+            "fa-file-image",
             experimental=True,
         ),
     ],
