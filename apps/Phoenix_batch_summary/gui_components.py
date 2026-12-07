@@ -46,7 +46,8 @@ STYLE = """
 .pbs-later { color: var(--pbs-muted); font-style: italic; }
 .pbs-toolbar { flex-wrap: wrap; gap: 8px 14px; align-items: center; margin-bottom: 6px; }
 .pbs-toolbar .pbs-title { margin-right: auto; }
-.pbs-scroll { max-height: 420px; overflow: auto; }
+.pbs-scroll, .pbs-scroll .widget-html-content { max-height: 420px; overflow: auto; }
+.pbs-half { align-self: flex-start; }
 .pbs-page table { border-collapse: collapse; width: 100%; font-size: 13px; }
 .pbs-page td, .pbs-page th { text-align: left; padding: 3px 6px;
   border-bottom: 1px solid var(--pbs-line); vertical-align: top; }
@@ -124,6 +125,17 @@ EXPORT_SCRIPT = """<script>
     say('Export failed: ' + (error && error.message ? error.message : error));
   }
 })();
+</script>"""
+
+
+# Fit the page's figures to their cards. The plot widget writes a fixed width of 700 px into
+# the layout (checked in Voila with plotly 7); autosize with no width uses the card's width.
+RESIZE_SCRIPT = """<script>
+setTimeout(function () {
+  document.querySelectorAll('.pbs-page .js-plotly-plot').forEach(function (gd) {
+    if (window.Plotly) { window.Plotly.relayout(gd, {autosize: true, width: null}); }
+  });
+}, 300);
 </script>"""
 
 
@@ -229,6 +241,8 @@ class FilterDialog:
             )
         for row in rows:
             row.children[0].layout = widgets.Layout(width="110px")
+        for header in rows[0].children[1:]:
+            header.layout = widgets.Layout(width="90px")
         self._error = _html("", ("pbs-note", "pbs-error"))
         clear = _button("Clear all")
         cancel = _button("Cancel")
@@ -454,7 +468,8 @@ class SummaryPage:
         self._results.children[1].add_class("pbs-row")
         self._results.add_class("pbs-row")
         self._results.layout.display = "none"
-        self.widget = widgets.VBox([header, self._results])
+        self._resize_out = widgets.Output()
+        self.widget = widgets.VBox([header, self._results, self._resize_out])
         self.widget.add_class("pbs-page")
         self.widget.layout.gap = "14px"
 
@@ -576,6 +591,10 @@ class SummaryPage:
             pm.best_curves_figure(curves["shown"], curves["empty_text"], self._palette)
         )
         self.say(dm.status_text(summary))
+        # Fit the figures to their cards (see RESIZE_SCRIPT).
+        with self._resize_out:
+            self._resize_out.clear_output(wait=True)
+            display(HTML(RESIZE_SCRIPT))
 
     # -------------------------------------------------------------- export
 
