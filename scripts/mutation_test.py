@@ -31,6 +31,8 @@ TARGETS = {
     "abspl-plot": ("apps/AbsPL_Analysis/plot_manager.py", "AbsPL_Analysis"),
     "eqe-data": ("apps/EQE_Analysis/data_manager.py", "EQE_Analysis"),
     "eqe-plot": ("apps/EQE_Analysis/plot_manager.py", "EQE_Analysis"),
+    "phoenix-data": ("apps/Phoenix_batch_summary/data_manager.py", "Phoenix_batch_summary"),
+    "phoenix-plot": ("apps/Phoenix_batch_summary/plot_manager.py", "Phoenix_batch_summary"),
 }
 
 TIMEOUT_S = 300.0
