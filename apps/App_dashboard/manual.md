@@ -17,8 +17,9 @@ It does not read or change any data.
 3. **Groups.** Each group has a header; click it to close or open the group. The groups are:
    - *Data Management*: File Uploader, Excel Creator, Smart Databaser, Entry Auditor, Database
      Downloader.
-   - *Device Characterization*: JV Analysis, EQE Analyzer, MPPT Analyzer, AbsPL Analysis, TRPL
-     Analysis, XRD Peak Finder, SEM Crystal Counter, NMR Analysis, Peak Explorer.
+   - *Device Characterization*: JV Analysis, Phoenix Batch Summary, EQE Analyzer, MPPT Analyzer,
+     AbsPL Analysis, TRPL Analysis, XRD Peak Finder, SEM Crystal Counter, NMR Analysis, Peak
+     Explorer.
    - *In-situ and GIWAXS Data Analysis*: ISA Previewer, GIWAXS Analysis, Optical Analysis, Timely
      Teller, Video Visualizer, Thickness Tracer (not implemented yet).
    - *Utilities & Calculators*: Design of Experiments, Global Analyzer, Hansen Calculator, Wetting
