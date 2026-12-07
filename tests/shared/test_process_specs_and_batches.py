@@ -197,3 +197,100 @@ def test_a_failed_filter_is_asked_again_and_shows_the_http_status(monkeypatch):
     assert "(HTTP 502)" in status.value and button.description == "Show JV only"
     button.click()
     assert list(box.children[1].options) == ["HZB_2"] and len(answers) == 2
+
+
+# --- "Filter by group" (#347) ---------------------------------------------------------------
+
+_GROUPS = [{"group_id": "g1", "group_name": "Other"}, {"group_id": "g2", "group_name": "Phoenix"}]
+
+
+def _group_panel(monkeypatch, groups=_GROUPS, group_batches=None, **kwargs):
+    group_batches = group_batches if group_batches is not None else {"g2": ["HZB_2", "HZB_10"]}
+    asked = []
+
+    def for_group(url, token, group_id):
+        asked.append(group_id)
+        value = group_batches[group_id]
+        if isinstance(value, Exception):
+            raise value
+        return value
+
+    def user_groups(url, token):
+        if isinstance(groups, Exception):
+            raise groups
+        return groups
+
+    monkeypatch.setattr(batch_selection, "get_user_groups", user_groups)
+    monkeypatch.setattr(batch_selection, "get_batch_ids_for_group", for_group)
+    box = _panel(monkeypatch, default_group="Phoenix", **kwargs)
+    return box, asked
+
+
+def test_group_filter_starts_on_the_default_group_under_the_list(monkeypatch):
+    box, asked = _group_panel(monkeypatch)
+    search, selector, group_row, load = box.children
+    dropdown, status = group_row.children
+    assert dropdown.label == "Phoenix" and dropdown.description == "Filter by group:"
+    assert [label for label, _ in dropdown.options] == ["All batches", "Other", "Phoenix"]
+    assert list(selector.options) == ["HZB_2", "HZB_10"]
+    assert "2 batches in uploads shared with Phoenix" in status.value
+    assert dropdown.layout.width == batch_selection.PANEL_WIDTH
+    search.value = "10"
+    assert list(selector.options) == ["HZB_10"]
+    search.value = ""
+    dropdown.value = None  # All batches
+    assert list(selector.options) == ["HZB_1", "HZB_2", "HZB_10", "Other_1"]
+    assert status.value == ""
+    dropdown.value = "g2"  # remembered, not asked again
+    assert asked == ["g2"] and list(selector.options) == ["HZB_2", "HZB_10"]
+
+
+def test_group_filter_when_the_user_is_not_in_the_group(monkeypatch):
+    box, asked = _group_panel(monkeypatch, groups=_GROUPS[:1])
+    dropdown, status = box.children[2].children
+    assert dropdown.value is None and asked == []
+    assert len(box.children[1].options) == 4
+    assert "not in the NOMAD group Phoenix" in status.value
+
+
+def test_group_filter_errors_keep_the_list_and_say_why(monkeypatch):
+    import requests
+
+    response = requests.Response()
+    response.status_code = 401
+    box, _ = _group_panel(monkeypatch, groups=requests.HTTPError("expired", response=response))
+    dropdown, status = box.children[2].children
+    assert [label for label, _ in dropdown.options] == ["All batches"]
+    assert len(box.children[1].options) == 4 and "(HTTP 401)" in status.value
+
+    box, asked = _group_panel(monkeypatch, group_batches={"g2": RuntimeError("down")})
+    dropdown, status = box.children[2].children
+    assert len(box.children[1].options) == 4 and "RuntimeError" in status.value
+    dropdown.value = None
+    dropdown.value = "g2"  # a failed lookup is asked again
+    assert asked == ["g2", "g2"]
+
+
+def test_group_filter_and_show_only_filter_combine(monkeypatch):
+    box, _ = _group_panel(
+        monkeypatch, filter_label="JV", filter_function=lambda: ["HZB_10", "HZB_1", "Other_1"]
+    )
+    search, selector, group_row, filter_row, load = box.children
+    dropdown = group_row.children[0]
+    button, status = filter_row.children
+    button.click()
+    assert list(selector.options) == ["HZB_10"]  # JV batches within the group
+    assert "1 of 2 batches have JV data" in status.value
+    dropdown.value = None
+    assert list(selector.options) == ["HZB_1", "HZB_10", "Other_1"]
+    assert "3 of 4 batches have JV data" in status.value
+    button.click()
+    assert len(selector.options) == 4 and status.value == ""
+
+
+def test_without_a_default_group_nothing_asks_for_groups(monkeypatch):
+    def fail(*a, **k):
+        raise AssertionError("groups must not be asked")
+
+    monkeypatch.setattr(batch_selection, "get_user_groups", fail)
+    assert len(_panel(monkeypatch).children) == 3

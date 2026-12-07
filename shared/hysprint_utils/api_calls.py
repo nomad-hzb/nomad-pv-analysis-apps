@@ -157,6 +157,54 @@ def get_batch_ids(url, token, batch_type=ENTRY_TYPES["batch"]):
     return [d["archive"]["data"]["lab_id"] for d in data if "lab_id" in d["archive"]["data"]]
 
 
+GROUP_PAGE_SIZE = 1000  # groups per /groups answer; a user is in a few dozen at most
+
+
+def get_user_groups(url, token):
+    """[{"group_id": ..., "group_name": ...}, ...] of the NOMAD groups the token's user belongs
+    to, sorted by name. Raises requests.HTTPError when NOMAD refuses (401: expired token)."""
+    user_id = get_current_user(url, token)["user_id"]
+    response = SESSION.get(
+        f"{url}/groups",
+        params={"user_id": user_id, "page_size": GROUP_PAGE_SIZE},
+        headers={"Authorization": f"Bearer {token}"},
+        timeout=REQUEST_TIMEOUT,
+    )
+    response.raise_for_status()
+    payload = response.json()
+    groups = [
+        {"group_id": g["group_id"], "group_name": g.get("group_name") or g["group_id"]}
+        for g in payload.get("data", [])
+        if g.get("group_id")
+    ]
+    total = (payload.get("pagination") or {}).get("total")
+    if total is not None and total > len(groups):
+        logger.warning("NOMAD lists %d groups for this user, only %d were read", total, len(groups))
+    return sorted(groups, key=lambda g: g["group_name"].casefold())
+
+
+def get_batch_ids_for_group(url, token, group_id, batch_type=None):
+    """Lab ids of the batches in uploads shared with the NOMAD group group_id, as viewer or as
+    writer (two small entries/query lookups, ids only). batch_type None means the configured
+    ENTRY_TYPES["batch"], looked up at call time."""
+    batch_type = batch_type or ENTRY_TYPES["batch"]
+    lab_ids = set()
+    for field in ("viewer_groups", "writer_groups"):
+        entries = query_all(
+            url,
+            token,
+            "entries/query",
+            {
+                "owner": "visible",
+                "query": {"entry_type": batch_type, field: group_id},
+                "required": {"include": ["entry_id", "results.eln.lab_ids"]},
+            },
+        )
+        for entry in entries:
+            lab_ids.update(((entry.get("results") or {}).get("eln") or {}).get("lab_ids") or [])
+    return sorted(lab_ids)
+
+
 USER_LOOKUP_CHUNK = 50  # user ids per /users request; keeps the URL short
 
 
