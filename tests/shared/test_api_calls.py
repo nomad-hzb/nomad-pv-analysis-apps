@@ -624,3 +624,74 @@ def test_verify_token_uses_the_shared_check_and_reports_a_refusal(monkeypatch):
         pass
     else:
         raise AssertionError("a refused token must raise")
+
+
+# --- NOMAD groups (#347) --------------------------------------------------------------------
+
+
+class _Json:
+    def __init__(self, payload):
+        self.payload = payload
+
+    def raise_for_status(self):
+        pass
+
+    def json(self):
+        return self.payload
+
+
+def test_get_user_groups_asks_for_the_current_users_groups_sorted_by_name(monkeypatch):
+    from hysprint_utils import api_calls
+
+    calls = []
+
+    def get(url, params=None, headers=None, timeout=None):
+        calls.append((url, params, timeout))
+        if url.endswith("/users/me"):
+            return _Json({"user_id": "me-1"})
+        return _Json(
+            {
+                "pagination": {"total": 3},
+                "data": [
+                    {"group_id": "g2", "group_name": "SE-APET Ulteon"},
+                    {"group_id": "g1", "group_name": "hzb se-alm"},
+                    {"group_name": "no id"},
+                ],
+            }
+        )
+
+    monkeypatch.setattr(api_calls.SESSION, "get", get)
+    groups = api_calls.get_user_groups("https://e.test/api", "tok")
+    assert groups == [
+        {"group_id": "g1", "group_name": "hzb se-alm"},
+        {"group_id": "g2", "group_name": "SE-APET Ulteon"},
+    ]
+    assert calls[1][0] == "https://e.test/api/groups"
+    assert calls[1][1]["user_id"] == "me-1"
+    assert calls[1][2] is not None  # every request has a timeout
+
+
+def test_get_batch_ids_for_group_joins_viewer_and_writer_shares_over_pages(monkeypatch):
+    from hysprint_utils import api_calls
+
+    def lab(*ids):
+        return {"entry_id": "e", "results": {"eln": {"lab_ids": list(ids)}}}
+
+    viewer = _PagedServer([lab("B_1"), lab("B_2"), {"entry_id": "no lab id"}], page_size=2)
+    writer = _PagedServer([lab("B_2"), lab("B_3")], page_size=2)
+    queries = []
+
+    def post(url, headers=None, json=None, timeout=None):
+        queries.append(json["query"])
+        server = viewer if "viewer_groups" in json["query"] else writer
+        return server.post(url, headers=headers, json=json, timeout=timeout)
+
+    monkeypatch.setattr(api_calls.SESSION, "post", post)
+    ids = api_calls.get_batch_ids_for_group("https://e.test/api", "tok", "g2")
+    assert ids == ["B_1", "B_2", "B_3"]
+    assert len(viewer.requests) == 2  # second page read
+    assert {"entry_type": api_calls.ENTRY_TYPES["batch"], "writer_groups": "g2"} in queries
+    assert all(
+        r["json"]["required"] == {"include": ["entry_id", "results.eln.lab_ids"]}
+        for r in viewer.requests + writer.requests
+    )
