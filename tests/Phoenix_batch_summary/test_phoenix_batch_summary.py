@@ -2,12 +2,14 @@
 and small inline cases. Never the network."""
 
 import json
+from pathlib import Path
 
 import data_manager as dm
 import pandas as pd
 import plot_manager as pm
 import pytest
-from conftest import GOLDEN_FILE
+
+GOLDEN_FILE = Path(__file__).parent / "golden" / "prototype_results.json"
 
 # ---------------------------------------------------------------- the demo file, end to end
 

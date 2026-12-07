@@ -31,9 +31,6 @@ _load("data_manager", "dm_phoenix_batch_summary")
 _load("plot_manager", "pm_phoenix_batch_summary")
 
 
-GOLDEN_FILE = Path(__file__).parent / "golden" / "prototype_results.json"
-
-
 @pytest.fixture
 def demo_manager():
     from data_manager import PhoenixDataManager
