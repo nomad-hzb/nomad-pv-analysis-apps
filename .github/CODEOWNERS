@@ -5,3 +5,8 @@
 # ISA Previewer is Erik's app.
 /apps/ISA_Previewer/    @Wutke292
 /tests/ISA_Previewer/   @Wutke292
+
+# Phoenix Batch Summary is Amran's app (ported from his prototype). The maintainer stays listed
+# until Amjam14 has write access: GitHub ignores owners without it.
+/apps/Phoenix_batch_summary/    @Amjam14 @EdNanda
+/tests/Phoenix_batch_summary/   @Amjam14 @EdNanda
