@@ -726,12 +726,23 @@ def test_get_uploads_path_for_a_git_cloned_repo_keeps_the_upload_id(monkeypatch)
     assert get_uploads_path() == "uploads/upload123/nomad-pv-analysis-apps/apps"
 
 
-def test_build_doe_voila_url_includes_user_and_uploads_path():
+def test_build_doe_voila_url_includes_user_and_uploads_path(monkeypatch):
+    monkeypatch.delenv("JUPYTERHUB_BASE_URL", raising=False)
     url = build_doe_voila_url("jdoe", "uploads/upload123/apps")
 
     assert url == (
         "/nomad-oasis/north/user/jdoe/voila/voila/render/"
         "uploads/upload123/apps/DesignOfExperiments/DoE.ipynb"
+    )
+
+
+def test_build_doe_voila_url_follows_the_nomad_2_north_prefix(monkeypatch):
+    monkeypatch.setenv("JUPYTERHUB_BASE_URL", "/backend/north/")
+    url = build_doe_voila_url("jdoe", "projects/upload123/apps")
+
+    assert url == (
+        "/backend/north/user/jdoe/voila/voila/render/"
+        "projects/upload123/apps/DesignOfExperiments/DoE.ipynb"
     )
 
 

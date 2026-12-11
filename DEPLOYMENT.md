@@ -213,7 +213,9 @@ Oasis needs. The table after it explains each variable.
 
 # --- ISA Video Visualizer: camera folders ----------------------------------------------------
 # Full paths of the two camera recording folders the Video Visualizer's fields start with
-# (unset or empty: that field starts empty and users type the path).
+# (unset or empty: that field starts empty and users type the path). The mount is
+# /home/jovyan/uploads/<slug>-<upload id> up to NOMAD 1.x and /home/jovyan/projects/<upload id>
+# from NOMAD 2 on: copy the path from the container's file browser.
 # HYSPRINT_ISA_CAMERA_FOLDER_MP4 = "/home/jovyan/uploads/<upload folder>/Windows_Kamera"
 # HYSPRINT_ISA_CAMERA_FOLDER_AVI = "/home/jovyan/uploads/<upload folder>/ThorCam"
 
@@ -290,7 +292,8 @@ call has to reach the Oasis through the proxy.
 Checklist for the dashboard itself:
 
 - [ ] Dashboard renders with your username in the header
-- [ ] App cards point at `https://<your-oasis>/nomad-oasis/north/...`
+- [ ] App cards point at `https://<your-oasis>/nomad-oasis/north/...` (NOMAD 2:
+      `/backend/north/.../projects/<upload id>/...`)
 - [ ] Clicking a card opens that app's Voila instance
 - [ ] That app can authenticate and list batches from your Oasis
 

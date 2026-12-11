@@ -41,13 +41,9 @@ insitu_analyser treats screenwidth=None as "decide for me", but this app shows t
 in a field the user can change, so it needs a concrete starting point."""
 
 UPLOAD_ID_LENGTH = 22
-"""Characters in a NOMAD upload id. Upload folders are "<slug>-<upload_id>", and ids contain
-dashes themselves, so the id is read off as this many trailing characters."""
-
-UPLOADS_ROOT_NAME = "uploads"
-"""Name of the directory every upload folder is mounted under (/home/jovyan/uploads in a
-north tool). get_uploads_root walks up to it instead of counting levels, so an app folder may
-sit at any depth inside its upload."""
+"""Characters in a NOMAD upload id. Upload folders are "<slug>-<upload_id>" up to NOMAD 1.x and
+the bare "<upload_id>" from NOMAD 2 on, and ids contain dashes themselves, so the id is read off
+as this many trailing characters."""
 
 SELECT_LAYOUT = {"width": "800px", "height": "80px"}
 """Layout of each of the three Select columns (uploads, samples, measurements)."""
@@ -64,12 +60,12 @@ and the app behind it does its own file picking inside it."""
 # ---------------------------------------------------------------------------
 # Links to sibling apps
 # ---------------------------------------------------------------------------
-VOILA_PATH_TEMPLATE = "/nomad-oasis/north/user/{user}/voila/voila/render"
-"""Same NORTH tool App_dashboard renders its cards through. Links are built from the
-current working directory plus the sibling app's folder, so no Oasis specific upload id is
-hardcoded anywhere. This is deliberately NOT how insitu_analyser's own
-PERFECTPREVIEWER.link_* methods work: those keep their hardcoded per Oasis paths so the
-per upload notebooks already deployed on CE-AME go on working untouched."""
+# The links open in the same NORTH tool App_dashboard renders its cards through
+# (hysprint_utils.north.voila_tool_path). They are built from the current working directory
+# plus the sibling app's folder, so no Oasis specific upload id is hardcoded anywhere. This is
+# deliberately NOT how insitu_analyser's own PERFECTPREVIEWER.link_* methods work: those keep
+# their hardcoded per Oasis paths so the per upload notebooks already deployed on CE-AME go on
+# working untouched.
 
 
 @dataclass(frozen=True)

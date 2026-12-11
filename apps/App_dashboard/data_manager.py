@@ -7,17 +7,18 @@ from urllib.parse import quote
 from hysprint_utils.north import (  # noqa: F401
     UPLOADS_DIR_NAME,
     get_current_user,
+    get_mount_dir_name,
     get_upload_id,
     get_uploads_path,
+    voila_tool_path,
 )
 
 logger = logging.getLogger(__name__)
 
 try:
-    from hysprint_utils.config import API_ENDPOINT, URL_BASE
+    from hysprint_utils.config import URL_BASE
 except ImportError:
     URL_BASE = "https://nomad-hzb-se.helmholtz-berlin.de"
-    API_ENDPOINT = "/nomad-oasis/api/v1"
     logging.getLogger(__name__).warning(
         "hysprint_utils.config not found; using hardcoded URL fallback"
     )
@@ -37,11 +38,9 @@ except ImportError:
         return None
 
 
-# The Oasis path prefix ("/nomad-oasis" on the HZB Oasis) comes from the configured API endpoint,
-# so an Oasis mounted elsewhere gets working links.
-OASIS_PREFIX = API_ENDPOINT.split("/api/")[0]
-VOILA_PATH_TEMPLATE = OASIS_PREFIX + "/north/user/{user}/voila/voila/render"
-JUPYTER_PATH_TEMPLATE = OASIS_PREFIX + "/north/user/{user}/voila/lab/tree"
+# The NORTH prefix ("/nomad-oasis/north" on NOMAD 1.x, "/backend/north" from NOMAD 2 on) comes
+# from hysprint_utils.north.voila_tool_path, read when a link is built.
+JUPYTER_VIEW = "lab/tree"
 """Deliberately the "voila" NORTH tool, not a separate "jupyter2" tool -- the
 latter isn't provisioned on this Oasis (confirmed via a Jupyter-Server-level
 404 on a real upload where the target file genuinely existed); the voila
@@ -63,8 +62,9 @@ class AppEntry:
     """When set, build the Voila link against this NOMAD upload instead of the dashboard's
     own upload (for apps that live in a separate upload, e.g. Projects apps). Must be the
     bare 22-character NOMAD upload ID (e.g. 'DuFOohIVQ5aauygNxEOXyg'): the voila tool
-    serves uploads at uploads/<id>/ and no longer resolves the older '<slug>-<id>'
-    folder names (e.g. 'ml-img-cropper-11-DuFOohIVQ5aauygNxEOXyg')."""
+    serves uploads at <mount>/<id>/ (uploads/ on NOMAD 1.x, projects/ from NOMAD 2 on) and
+    no longer resolves the older '<slug>-<id>' folder names
+    (e.g. 'ml-img-cropper-11-DuFOohIVQ5aauygNxEOXyg')."""
 
 
 @dataclass(frozen=True)
@@ -583,8 +583,8 @@ def build_voila_url(entry: AppEntry, user: str, uploads_path: str) -> str:
     Uses entry.upload_id instead of uploads_path when set, for apps that live in a
     separate NOMAD upload from this dashboard (e.g. Projects apps).
     """
-    base_path = VOILA_PATH_TEMPLATE.format(user=user)
-    path = f"uploads/{entry.upload_id}" if entry.upload_id else uploads_path
+    base_path = voila_tool_path(user)
+    path = f"{get_mount_dir_name()}/{entry.upload_id}" if entry.upload_id else uploads_path
     folder = f"{entry.folder}/" if entry.folder else ""
     return f"{base_path}/{quote(f'{path}/{folder}{entry.notebook}', safe='/')}"
 
@@ -598,8 +598,8 @@ def build_jupyter_url(entry: LearningEntry, user: str, upload_id: str) -> str:
     LearningEntry always lives in this dashboard's own upload -- there's no per-entry
     override the way AppEntry.upload_id provides for apps living in a separate upload.
     """
-    base_path = JUPYTER_PATH_TEMPLATE.format(user=user)
-    return f"{base_path}/{quote(f'uploads/{upload_id}/{entry.path}', safe='/')}"
+    base_path = voila_tool_path(user, JUPYTER_VIEW)
+    return f"{base_path}/{quote(f'{get_mount_dir_name()}/{upload_id}/{entry.path}', safe='/')}"
 
 
 def notebook_exists(entry: AppEntry) -> bool:
