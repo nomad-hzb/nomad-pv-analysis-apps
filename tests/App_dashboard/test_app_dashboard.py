@@ -340,6 +340,20 @@ def test_project_cards_open_exactly_the_paths_of_the_ml_uploads():
         assert url.endswith(f"/uploads/{folder}/{notebook}"), name
 
 
+def test_spatial_analysis_is_an_in_situ_analysis_card():
+    spatial = [
+        (group, entry)
+        for group, entries in CATEGORIES.items()
+        for entry in entries
+        if entry.notebook == "spatial_analysis.ipynb"
+    ]
+    assert len(spatial) == 1
+    group, entry = spatial[0]
+    assert group == "In-situ and GIWAXS Data Analysis"
+    assert entry.folder == "ISA_Previewer"
+    assert not entry.experimental
+
+
 def test_sem_crystal_counter_is_a_device_characterization_app():
     sem = [
         (group, entry)
