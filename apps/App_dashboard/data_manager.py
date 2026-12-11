@@ -222,6 +222,14 @@ CATEGORIES: dict[str, list[AppEntry]] = {
         ),
         AppEntry(
             "ISA_Previewer",
+            "spatial_analysis.ipynb",
+            "Spatial Analysis",
+            "Map measurement intensity over the x/y sample positions, with GIWAXS image, "
+            "azimuthal scan and 1D diffractogram for a selected point.",
+            "fa-th-large",
+        ),
+        AppEntry(
+            "ISA_Previewer",
             "optical_analysis.ipynb",
             "Optical Analysis",
             "Reflectance, transmission and PL spectra of an in-situ run.",

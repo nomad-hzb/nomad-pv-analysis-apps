@@ -1,7 +1,7 @@
 # config.py
 # Every value the ISA Previewer used to carry inline, in one place.
 #
-# The four notebooks in this folder are one codebase run four ways. They differ only in
+# The notebooks in this folder are one codebase run several ways. They differ only in
 # the VARIANT they pass to app.initialize_ui(), so a section moves between notebooks by
 # editing a tuple here, never by copying notebook cells.
 #
@@ -113,6 +113,14 @@ APP_LINKS = {
         # diffractograms were reduced elsewhere (the KMC2 XRD import) offers no link.
         requires_h5_dataset="diffractogram/initial_params",
     ),
+    "spatial_analysis": AppLink(
+        label="Open Spatial Analysis",
+        folder="",
+        notebook="spatial_analysis.ipynb",
+        # The map is built from the x/y logging columns, so the link only makes sense for a
+        # run that carries the beamline position log.
+        requires_h5_dataset="beamline_logging",
+    ),
     "thickness": AppLink(
         label="Open Thickness Tracer",
         folder="Thickness_tracer",
@@ -149,6 +157,7 @@ LINK_ORDER = (
     "heatmap_analysis",
     "optical_analysis",
     "giwaxs_analysis",
+    "spatial_analysis",
     "thickness",
     "peak_analyzer",
     "timely_teller",
@@ -169,8 +178,15 @@ and by which notebook it is."""
 #   cuts          display_cuts()
 #   comparison    display_comparison()                   returns two widgets
 #   export        display_export()
+#   spatial       SPATIALANALYSER(...).display()         the section of the spatial variant
 #   timely_teller TIMELYTELLER(...).display()            the section of the timely variant
 #   video_visualizer VIDEOVISUALIZERGUI(...).display()   the section of the video variant
+
+SOURCE_PREVIEWER = "previewer"
+"""What a measurement variant opens by default: a PERFECTPREVIEWER on the selected h5."""
+
+SOURCE_SPATIAL = "spatial"
+"""...or the standalone SPATIALANALYSER, which builds its own map and detail panels."""
 
 UPLOAD_SOURCE_TIMELY = "timely_teller"
 """What an upload variant opens on the selected upload folder: the Timely Teller..."""
@@ -199,12 +215,15 @@ class Variant:
     selection: str = SELECTION_MEASUREMENT
     """How far the selector row goes, and therefore what a section is built from: an opened h5
     (SELECTION_MEASUREMENT) or an opened upload folder (SELECTION_UPLOAD)."""
+    source_kind: str = SOURCE_PREVIEWER
+    """Only read for SELECTION_MEASUREMENT: which tool opens the selected h5
+    (SOURCE_PREVIEWER or SOURCE_SPATIAL)."""
     upload_source: str = UPLOAD_SOURCE_TIMELY
     """Only read for SELECTION_UPLOAD: which tool opens the upload folder
     (UPLOAD_SOURCE_TIMELY or UPLOAD_SOURCE_VIDEO)."""
     initialize_overview: bool = True
     """PERFECTPREVIEWER(initialize_overview=...). False skips building the heatmaps and the
-    reshaped image, which the two analysis variants do not show and which dominate load
+    reshaped image, which the analysis variants do not show and which dominate load
     time."""
     xrd: bool = True
     optical: bool = False
@@ -237,6 +256,14 @@ VARIANTS = {
         initialize_overview=False,
         select_from_store=True,
         link_key="giwaxs_analysis",
+    ),
+    "spatial": Variant(
+        title="ISA Spatial Analysis",
+        sections=("spatial",),
+        source_kind=SOURCE_SPATIAL,
+        initialize_overview=False,
+        select_from_store=True,
+        link_key="spatial_analysis",
     ),
     "optical": Variant(
         title="ISA Optical Analysis",
