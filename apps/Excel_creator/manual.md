@@ -36,9 +36,10 @@ NOMAD* (see below).
 4. **Press *Generate Excel*.** A download link appears (`experiment_<date>_<time>.xlsx`). If
    the file cannot be built, the reason is shown under *Status* and no file is offered.
 
-Process types you can choose: Experiment Info, ALD, Annealing, Blade Coating, Cleaning O2-Plasma,
-Cleaning UV-Ozone, Co-Evaporation, Dip Coating, Evaporation, Generic Process, Ink Recycling,
-Inkjet Printing, Laser Scribing, Screen Printing, Slot Die Coating, Spin Coating, Sputtering.
+Process types you can choose: Experiment Info, ALD, Annealing, Anti-Sticking, Blade Coating,
+Cleaning O2-Plasma, Cleaning UV-Ozone, Co-Evaporation, Dip Coating, Evaporation, Generic Process,
+Hot Embossing, Ink Recycling, Inkjet Printing, Laser Scribing, Nano-Imprint, Screen Printing,
+Slot Die Coating, Spin Coating, Sputtering.
 
 ## The file you get
 

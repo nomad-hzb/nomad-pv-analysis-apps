@@ -1353,6 +1353,108 @@ PROCESSES = {
         # data_manager._DERIVED_FIELDS. Not representable as a plain path here; unchanged
         # by this migration.
     },
+    "Nano-Imprint": {
+        "meta": {"material_gated": False, "numeric_config": [], "boolean_config": []},
+        "fields": {
+            "Datetime": {"test": "09.01.2026 10:19:00"},
+            "Operator": {"test": "MaxMustermann"},
+            "Tool/GB name": {"test": "Nano-imprint setup", "path": ["location"]},
+            "Texture ID": {"test": "T7", "path": ["texture_id"]},
+            # No path: names one physical glass, so it must never be copied from an old batch.
+            "Textured glass ID": {"test": "M12"},
+            "Resist": {"test": True, "path": ["is_resist"]},
+            "UV lamp": {"test": "UV LED", "path": ["uv_exposure", "lamp_details"]},
+            "UV wavelength [nm]": {"test": 365, "path": ["uv_exposure", "wavelength"]},
+            "UV intensity [mW/cm2]": {"test": 20, "path": ["uv_exposure", "intensity"]},
+            "UV exposure time [s]": {"test": 90, "path": ["uv_exposure", "exposure_time"]},
+            "Post-exposure bake temperature [°C]": {
+                "test": 90,
+                "path": ["post_exposure_bake", "temperature"],
+            },
+            # Archive time is in seconds, the column in minutes.
+            "Post-exposure bake time [min]": {
+                "test": 4.5,
+                "path": ["post_exposure_bake", "time"],
+                "multiply": 1 / 60,
+            },
+            "Post-exposure bake equipment": {
+                "test": "Hotplate",
+                "path": ["post_exposure_bake", "equipment"],
+            },
+            "Hard bake temperature [°C]": {"test": 150, "path": ["hardbake", "temperature"]},
+            "Hard bake time [min]": {
+                "test": 30,
+                "path": ["hardbake", "time"],
+                "multiply": 1 / 60,
+            },
+            "Hard bake equipment": {"test": "Oven", "path": ["hardbake", "equipment"]},
+            "Notes": {"test": "Test nano-imprint"},
+        },
+    },
+    "Anti-Sticking": {
+        "meta": {"material_gated": False, "numeric_config": [], "boolean_config": []},
+        "fields": {
+            "Datetime": {"test": "09.01.2026 10:19:00"},
+            "Operator": {"test": "MaxMustermann"},
+            "Tool/GB name": {"test": "Desiccator", "path": ["location"]},
+            "Agent": {
+                "test": "trichloro(1H,1H,2H,2H-perfluorooctyl)silane",
+                "path": ["material", "name"],
+            },
+            "Application method": {"test": "Vapour", "path": ["application_method"]},
+            "Bake temperature [°C]": {"test": 200, "path": ["temperature"]},
+            "Bake time [min]": {"test": 60, "path": ["time"], "multiply": 1 / 60},
+            "Notes": {"test": "Test anti-sticking"},
+        },
+    },
+    "Hot Embossing": {
+        "meta": {"material_gated": False, "numeric_config": [], "boolean_config": []},
+        "fields": {
+            "Datetime": {"test": "09.01.2026 10:19:00"},
+            "Operator": {"test": "MaxMustermann"},
+            "Tool/GB name": {"test": "Hot press", "path": ["location"]},
+            # No path: one foil / one use of the mold, so never copied from an old batch.
+            "Foil ID": {"test": "M12-6"},
+            "Mold ID": {"test": "M12", "path": ["mold_id"]},
+            "Texture ID": {"test": "T7", "path": ["texture_id"]},
+            "Mold usage count": {"test": 6},
+            "Stack layers": {
+                "test": "press - mold - foil - planar glass - silicone - press",
+                "path": ["settings", "stack_layers"],
+            },
+            "Holding temperature [°C]": {
+                "test": 150,
+                "path": ["settings", "holding_temperature"],
+            },
+            "Heating time [min]": {
+                "test": 4.5,
+                "path": ["settings", "heating_time"],
+                "multiply": 1 / 60,
+            },
+            "Temperature holding time [min]": {
+                "test": 10,
+                "path": ["settings", "temperature_holding_time"],
+                "multiply": 1 / 60,
+            },
+            "Holding oil pressure [MPa]": {
+                "test": 2,
+                "path": ["settings", "holding_oil_pressure"],
+            },
+            "Pressure holding time [min]": {
+                "test": 10,
+                "path": ["settings", "pressure_holding_time"],
+                "multiply": 1 / 60,
+            },
+            "Substrate area [cm2]": {"test": 25, "path": ["settings", "substrate_area"]},
+            "Piston area [cm2]": {"test": 50, "path": ["settings", "piston_area"]},
+            "Pressure at foil [MPa]": {"test": 4, "path": ["settings", "pressure_at_foil"]},
+            "Demolding temperature [°C]": {
+                "test": 60,
+                "path": ["settings", "demolding_temperature"],
+            },
+            "Notes": {"test": "Test hot embossing"},
+        },
+    },
     "Ink Recycling": {
         "meta": {
             "material_gated": False,

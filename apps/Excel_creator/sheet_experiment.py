@@ -5,6 +5,7 @@ from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.datavalidation import DataValidation
 
 from hysprint_utils.process_specs import (
+    PROCESSES,
     atmospheric_args,
     field_args,
     indexed_group_args,
@@ -432,6 +433,10 @@ def add_experiment_sheet(workbook, process_sequence, is_testing=False, samples=N
                 f("Number of cells"),
                 f("Notes"),
             ]
+
+        # Plain column lists, in the order process_specs.py declares them.
+        if process_name in ("Nano-Imprint", "Anti-Sticking", "Hot Embossing"):
+            return [f(key) for key in PROCESSES[process_name]["fields"]]
 
         if process_name == "ALD":
             return [

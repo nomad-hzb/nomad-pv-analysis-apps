@@ -368,3 +368,19 @@ def test_the_nomad_id_formula_is_written_to_every_data_row():
     ws, _ = _sheet_values(PROCESS_SEQUENCE, is_testing=False)
     for row in (3, 4, 50):
         assert str(ws[f"F{row}"].value).startswith(f'=IF(B{row}="","",CONCATENATE("HZB_"')
+
+
+PATTERNING = ("Nano-Imprint", "Anti-Sticking", "Hot Embossing")
+
+
+@pytest.mark.parametrize("process_name", PATTERNING)
+def test_patterning_steps_write_every_catalogue_column_in_order(process_name):
+    from hysprint_utils.process_specs import PROCESSES
+
+    builder = ExperimentExcelBuilder([{"process": process_name, "config": {}}], is_testing=True)
+    builder.build_excel()
+    ws = builder.workbook["Experiment Data"]
+    assert ws["A1"].value.endswith(f": {process_name}")
+    labels = [cell.value for cell in ws[2] if cell.value]
+    assert labels == list(PROCESSES[process_name]["fields"])
+    assert "Undefined Process" not in labels
