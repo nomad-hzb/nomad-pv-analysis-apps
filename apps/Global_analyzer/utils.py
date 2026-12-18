@@ -29,10 +29,13 @@ except ImportError:
     URL_BASE = "https://nomad-hzb-se.helmholtz-berlin.de"
     logger.warning("hysprint_utils.config not found; using hardcoded URL fallback")
 
-from hysprint_utils.north import get_current_user, get_uploads_path  # noqa: E402, F401
+from hysprint_utils.north import (  # noqa: E402, F401
+    get_current_user,
+    get_uploads_path,
+    voila_tool_path,
+)
 from hysprint_utils.table_utils import csv_safe  # noqa: E402
 
-DOE_VOILA_PATH_TEMPLATE = "/nomad-oasis/north/user/{user}/voila/voila/render"
 DOE_APP_PATH = "DesignOfExperiments/DoE.ipynb"
 
 
@@ -315,8 +318,7 @@ class ProcessStepManager:
 
 def build_doe_voila_url(user: str, uploads_path: str) -> str:
     """Build the absolute Voila render path for the Design of Experiments tool."""
-    base_path = DOE_VOILA_PATH_TEMPLATE.format(user=user)
-    return f"{base_path}/{uploads_path}/{DOE_APP_PATH}"
+    return f"{voila_tool_path(user)}/{uploads_path}/{DOE_APP_PATH}"
 
 
 def build_doe_full_url(voila_url: str) -> str:

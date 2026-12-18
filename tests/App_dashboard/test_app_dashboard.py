@@ -5,17 +5,17 @@ from pathlib import Path
 import pytest
 from data_manager import (
     CATEGORIES,
-    JUPYTER_PATH_TEMPLATE,
+    JUPYTER_VIEW,
     LEARNING_FOLDER,
     PROJECTS,
     URL_BASE,
-    VOILA_PATH_TEMPLATE,
     AppEntry,
     build_jupyter_url,
     build_voila_url,
     get_current_user,
     get_upload_id,
     get_uploads_path,
+    voila_tool_path,
 )
 
 _ENTRY = AppEntry(
@@ -68,13 +68,13 @@ def test_get_uploads_path_uses_the_rightmost_uploads_segment(monkeypatch):
     assert get_uploads_path() == "uploads/uploads/apps"
 
 
-def test_build_voila_url_matches_expected_nomad_structure():
+def test_build_voila_url_matches_expected_nomad_structure(monkeypatch):
+    monkeypatch.delenv("JUPYTERHUB_BASE_URL", raising=False)
     uploads_path = "uploads/test-upload-session-abc123/apps"
     url = build_voila_url(_ENTRY, "edgar", uploads_path)
 
     assert url == (
-        VOILA_PATH_TEMPLATE.format(user="edgar")
-        + f"/{uploads_path}/XRD_peak_finder/xy_visualizer.ipynb"
+        voila_tool_path("edgar") + f"/{uploads_path}/XRD_peak_finder/xy_visualizer.ipynb"
     )
     assert url.startswith("/nomad-oasis/north/user/edgar/voila/voila/render/")
 
@@ -136,7 +136,7 @@ def test_build_voila_url_uses_upload_id_when_set():
 
     url = build_voila_url(entry, "edgar", uploads_path)
 
-    assert url == (VOILA_PATH_TEMPLATE.format(user="edgar") + "/uploads/abc123/image_cropper.ipynb")
+    assert url == (voila_tool_path("edgar") + "/uploads/abc123/image_cropper.ipynb")
 
 
 def test_projects_apps_all_have_upload_ids_and_unique_names():
@@ -165,11 +165,12 @@ def test_get_upload_id_derives_from_cwd(monkeypatch):
     assert get_upload_id() == upload_dir
 
 
-def test_build_jupyter_url_matches_expected_nomad_structure():
+def test_build_jupyter_url_matches_expected_nomad_structure(monkeypatch):
+    monkeypatch.delenv("JUPYTERHUB_BASE_URL", raising=False)
     url = build_jupyter_url(LEARNING_FOLDER, "edgar", "abc123")
 
     assert url == (
-        JUPYTER_PATH_TEMPLATE.format(user="edgar") + f"/uploads/abc123/{LEARNING_FOLDER.path}"
+        voila_tool_path("edgar", JUPYTER_VIEW) + f"/uploads/abc123/{LEARNING_FOLDER.path}"
     )
     assert url.startswith("/nomad-oasis/north/user/edgar/voila/lab/tree/")
 
@@ -268,11 +269,30 @@ def test_urls_are_percent_encoded():
     assert url.endswith("/uploads/up-1/apps/My%20App/a%20b%23c%281%29.ipynb")
 
 
-def test_the_oasis_prefix_comes_from_the_api_endpoint():
-    import data_manager as dm_module
+def test_links_follow_nomad_2_north_prefix_and_projects_mount(monkeypatch):
+    """NOMAD 2 serves NORTH under /backend/north and mounts uploads at projects/<id>."""
+    monkeypatch.setenv("JUPYTERHUB_BASE_URL", "/backend/north/")
+    monkeypatch.setattr(
+        os,
+        "getcwd",
+        lambda: (
+            "/home/jovyan/projects/ne_Y0arITbmweei7SZW5ug/nomad-pv-analysis-apps/apps/App_dashboard"
+        ),
+    )
+    render = "/backend/north/user/erik.wutke/voila/voila/render"
 
-    assert dm_module.OASIS_PREFIX == dm_module.API_ENDPOINT.split("/api/")[0]
-    assert dm_module.VOILA_PATH_TEMPLATE.startswith(dm_module.OASIS_PREFIX + "/north/user/")
+    assert build_voila_url(_ENTRY, "erik.wutke", get_uploads_path()) == (
+        f"{render}/projects/ne_Y0arITbmweei7SZW5ug/nomad-pv-analysis-apps/apps/"
+        "XRD_peak_finder/xy_visualizer.ipynb"
+    )
+    other = AppEntry("", "a.ipynb", "A", "d", "fa-x", upload_id="DuFOohIVQ5aauygNxEOXyg")
+    assert build_voila_url(other, "erik.wutke", get_uploads_path()) == (
+        f"{render}/projects/DuFOohIVQ5aauygNxEOXyg/a.ipynb"
+    )
+    assert build_jupyter_url(LEARNING_FOLDER, "erik.wutke", get_upload_id()) == (
+        "/backend/north/user/erik.wutke/voila/lab/tree/projects/ne_Y0arITbmweei7SZW5ug/"
+        f"{LEARNING_FOLDER.path}"
+    )
 
 
 def test_group_order_puts_named_groups_first_and_keeps_the_rest_in_default_order(caplog):

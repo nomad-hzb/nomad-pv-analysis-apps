@@ -132,6 +132,17 @@ def test_upload_id_from_path_returns_none_outside_an_upload_folder(dm):
     assert dm.upload_id_from_path(os.path.join("/tmp", "somewhere", "run.h5")) is None
 
 
+def test_upload_id_from_path_reads_a_bare_id_folder_under_the_nomad_2_mount(dm):
+    """NOMAD 2 mounts every upload as /home/jovyan/projects/<upload_id>, with no slug."""
+    path = os.path.join("/home/jovyan/projects", "ne_Y0arITbmweei7SZW5ug", "run.h5")
+    assert dm.upload_id_from_path(path) == "ne_Y0arITbmweei7SZW5ug"
+
+
+def test_upload_id_from_path_ignores_an_id_length_folder_outside_the_mount(dm):
+    path = os.path.join("/home/jovyan/projects", "ne_Y0arITbmweei7SZW5ug", "sub", "x" * 22, "r.h5")
+    assert dm.upload_id_from_path(path) is None
+
+
 def test_upload_folder_path_is_the_mounted_folder(dm, monkeypatch):
     """What an upload variant opens: the folder itself, not a file inside it."""
     monkeypatch.setattr(dm, "get_uploads_root", lambda: "/home/jovyan/uploads")
@@ -159,6 +170,16 @@ def test_uploads_root_is_found_at_any_depth_inside_the_upload(dm, tmp_path, monk
     assert dm.get_container() == "repo/apps"
 
 
+def test_uploads_root_is_the_nomad_2_projects_mount(dm, tmp_path, monkeypatch):
+    app = tmp_path / "projects" / "ne_Y0arITbmweei7SZW5ug" / "repo" / "apps" / "ISA_Previewer"
+    app.mkdir(parents=True)
+    monkeypatch.chdir(app)
+
+    assert dm.get_uploads_root() == str(tmp_path / "projects")
+    assert dm.get_own_upload_folder() == "ne_Y0arITbmweei7SZW5ug"
+    assert dm.get_container() == "repo/apps"
+
+
 # ---------------------------------------------------------------------------
 # links
 # ---------------------------------------------------------------------------
@@ -169,6 +190,7 @@ def test_build_notebook_url_addresses_a_sibling_in_this_app(dm, cfg, monkeypatch
     container path stops at apps/, so leaving the app folder off produced
     .../apps/giwaxs_analysis.ipynb and 404ed.
     """
+    monkeypatch.delenv("JUPYTERHUB_BASE_URL", raising=False)
     monkeypatch.setattr(dm, "get_own_upload_folder", lambda: "apps-upload-AAAAAAAAAAAAAAAAAAAAAA")
     monkeypatch.setattr(dm, "get_container", lambda: "apps")
     monkeypatch.setattr(dm, "get_own_app_folder", lambda: "ISA_Previewer")
@@ -194,6 +216,28 @@ def test_build_notebook_url_in_a_cloned_repo_inside_an_upload(dm, cfg, monkeypat
     assert url.endswith(
         "/uploads/dashboard_test-ne_Y0arITbmweei7SZW5ug"
         "/nomad-pv-analysis-apps/apps/ISA_Previewer/timely_teller.ipynb"
+    )
+
+
+def test_build_notebook_url_follows_the_nomad_2_layout(dm, cfg, monkeypatch):
+    """NOMAD 2: NORTH under /backend/north, the upload at projects/<bare id>."""
+    monkeypatch.setenv("JUPYTERHUB_BASE_URL", "/backend/north/")
+    monkeypatch.setattr(
+        os,
+        "getcwd",
+        lambda: (
+            "/home/jovyan/projects/ne_Y0arITbmweei7SZW5ug/nomad-pv-analysis-apps/apps/ISA_Previewer"
+        ),
+    )
+    monkeypatch.setattr(dm, "get_own_upload_folder", lambda: "ne_Y0arITbmweei7SZW5ug")
+    monkeypatch.setattr(dm, "get_container", lambda: "nomad-pv-analysis-apps/apps")
+    monkeypatch.setattr(dm, "get_own_app_folder", lambda: "ISA_Previewer")
+
+    url = dm.build_notebook_url(cfg.APP_LINKS["spatial_analysis"], "erik.wutke")
+
+    assert url == (
+        "/backend/north/user/erik.wutke/voila/voila/render/projects/ne_Y0arITbmweei7SZW5ug"
+        "/nomad-pv-analysis-apps/apps/ISA_Previewer/spatial_analysis.ipynb"
     )
 
 

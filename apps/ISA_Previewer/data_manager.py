@@ -3,8 +3,9 @@
 #
 # Two identifiers are in play and are easy to confuse:
 #   * the API upload id, 22 characters, what every NOMAD query wants
-#   * the upload folder name, "<slug>-<upload_id>", what the filesystem under
-#     /home/jovyan/uploads actually contains
+#   * the upload folder name, what the filesystem under the mount actually contains:
+#     "<slug>-<upload_id>" under /home/jovyan/uploads up to NOMAD 1.x, the bare
+#     "<upload_id>" under /home/jovyan/projects from NOMAD 2 on
 # resolve_h5_path is the only place that converts between them.
 
 import contextlib
@@ -22,7 +23,12 @@ from insitu_analyser.utils.nomad_api_calls import (
     get_uploads_with_entry_type,
 )
 
-from hysprint_utils.north import get_current_user  # noqa: F401 (gui_components uses it)
+from hysprint_utils.north import (  # noqa: F401 (gui_components uses get_current_user)
+    MOUNT_DIR_NAMES,
+    get_current_user,
+    get_mount_dir_name,
+    voila_tool_path,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -65,12 +71,12 @@ def get_uploads_root() -> str:
     path = os.getcwd()
     while True:
         parent = os.path.dirname(path)
-        if os.path.basename(path) == config.UPLOADS_ROOT_NAME:
+        if os.path.basename(path) in MOUNT_DIR_NAMES:
             return path
         if parent == path:
             logger.warning(
-                "No %r directory above %s; falling back to three levels up",
-                config.UPLOADS_ROOT_NAME,
+                "No %s directory above %s; falling back to three levels up",
+                " or ".join(repr(name) for name in MOUNT_DIR_NAMES),
                 os.getcwd(),
             )
             return os.path.dirname(os.path.dirname(os.path.dirname(os.getcwd())))
@@ -78,7 +84,8 @@ def get_uploads_root() -> str:
 
 
 def get_own_upload_folder() -> str:
-    """The folder name of the upload this app is installed in ("<slug>-<upload_id>")."""
+    """The folder name of the upload this app is installed in ("<slug>-<upload_id>", or the
+    bare upload id from NOMAD 2 on)."""
     return os.path.relpath(os.getcwd(), get_uploads_root()).replace(os.sep, "/").split("/")[0]
 
 
@@ -122,16 +129,21 @@ def upload_id_from_path(h5_path: str) -> str | None:
 
     The inverse of find_upload_folder, needed when a file arrives from the IPython store
     rather than from the selectors: the selection has to be rebuilt around it. Upload
-    folders are named "<slug>-<upload_id>" and the id is fixed width, so it is the tail of
-    the folder name; splitting on the last dash would cut a dashed id such as
-    "ZN4iAst-SV2GBiI3-nKnCw" in half.
+    folders are named "<slug>-<upload_id>" (or the bare id from NOMAD 2 on) and the id is
+    fixed width, so it is the tail of the folder name; splitting on the last dash would cut
+    a dashed id such as "ZN4iAst-SV2GBiI3-nKnCw" in half. A folder of exactly id length is
+    only taken for the bare id when it sits right under the mount.
     """
-    folder = os.path.basename(os.path.dirname(os.path.abspath(h5_path)))
-    upload_id = folder[-config.UPLOAD_ID_LENGTH :]
-    if len(folder) <= config.UPLOAD_ID_LENGTH:
+    folder_path = os.path.dirname(os.path.abspath(h5_path))
+    folder = os.path.basename(folder_path)
+    bare_id_folder = (
+        len(folder) == config.UPLOAD_ID_LENGTH
+        and os.path.basename(os.path.dirname(folder_path)) in MOUNT_DIR_NAMES
+    )
+    if len(folder) <= config.UPLOAD_ID_LENGTH and not bare_id_folder:
         logger.warning("Path %s is not inside an upload folder", h5_path)
         return None
-    return upload_id
+    return folder[-config.UPLOAD_ID_LENGTH :]
 
 
 # ---------------------------------------------------------------------------
@@ -145,19 +157,20 @@ def build_notebook_url(link: config.AppLink, user: str) -> str:
     opposite (a hardcoded path per Oasis) on purpose, so the per upload notebooks already
     deployed on CE-AME are unaffected by anything here.
     """
-    base = config.VOILA_PATH_TEMPLATE.format(user=user)
+    base = voila_tool_path(user)
+    mount = get_mount_dir_name()
     if link.upload_id:
         # A target in a different upload is addressed by that upload alone: it does not
         # necessarily mirror this repo's apps/<AppFolder> layout, so an empty folder
         # there really does mean "at the top of that upload".
-        path = f"uploads/{link.upload_id}"
+        path = f"{mount}/{link.upload_id}"
         folder = link.folder
     else:
         # get_container() stops at the folder holding all app folders, so the app folder
         # itself still has to be appended. An empty link.folder means "a sibling in this
         # app's own folder", not "directly under the container" - treating it as the
         # latter produced .../apps/timely_teller.ipynb, with ISA_Previewer missing.
-        path = f"uploads/{get_own_upload_folder()}/{get_container()}"
+        path = f"{mount}/{get_own_upload_folder()}/{get_container()}"
         folder = link.folder or get_own_app_folder()
     return f"{base}/{path}/{f'{folder}/' if folder else ''}{link.notebook}"
 
