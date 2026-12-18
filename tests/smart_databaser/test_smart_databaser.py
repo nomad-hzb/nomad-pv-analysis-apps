@@ -4519,3 +4519,112 @@ def test_replicate_shows_loading_then_all_sections_together():
     assert loading_note.layout.display == "none" and not loaded_sections.layout.display
     assert variation_panel.layout.display in (panel_display, "", "none")  # its own choice
     assert "Process Sequence" in loaded_sections.children[0].value
+
+
+# Archives as NOMAD stores them: times in seconds, temperatures in °C.
+NANO_IMPRINT_STEP = {
+    "method": "Nano-Imprint",
+    "location": "Nano-imprint setup",
+    "texture_id": "T7",
+    "textured_glass_id": "M12",
+    "is_resist": False,
+    "uv_exposure": {
+        "lamp_details": "UV LED",
+        "wavelength": 365.0,
+        "intensity": 20.0,
+        "exposure_time": 90.0,
+    },
+    "post_exposure_bake": {"temperature": 90.0, "time": 270.0, "equipment": "Hotplate"},
+    "hardbake": {"temperature": 150.0, "time": 1800.0, "equipment": "Oven"},
+}
+ANTI_STICKING_STEP = {
+    "method": "Anti-Sticking",
+    "location": "Desiccator",
+    "application_method": "Vapour",
+    "temperature": 200.0,
+    "time": 3600.0,
+    "material": {"name": "trichloro(1H,1H,2H,2H-perfluorooctyl)silane"},
+}
+HOT_EMBOSSING_STEP = {
+    "method": "Hot Embossing",
+    "location": "Hot press",
+    "foil_id": "M12-6",
+    "mold_id": "M12",
+    "texture_id": "T7",
+    "mold_usage_count": 6,
+    "settings": {
+        "stack_layers": "press - mold - foil",
+        "holding_temperature": 150.0,
+        "heating_time": 270.0,
+        "temperature_holding_time": 600.0,
+        "holding_oil_pressure": 2.0,
+        "pressure_holding_time": 720.0,
+        "substrate_area": 25.0,
+        "piston_area": 50.0,
+        "pressure_at_foil": 4.0,
+        "demolding_temperature": 60.0,
+    },
+}
+
+
+@pytest.mark.parametrize(
+    ("step", "expected"),
+    [
+        (
+            NANO_IMPRINT_STEP,
+            {
+                "Tool/GB name": "Nano-imprint setup",
+                "Texture ID": "T7",
+                "Resist": False,
+                "UV lamp": "UV LED",
+                "UV wavelength [nm]": 365.0,
+                "UV intensity [mW/cm2]": 20.0,
+                "UV exposure time [s]": 90.0,
+                "Post-exposure bake temperature [°C]": 90.0,
+                "Post-exposure bake time [min]": 4.5,
+                "Post-exposure bake equipment": "Hotplate",
+                "Hard bake temperature [°C]": 150.0,
+                "Hard bake time [min]": 30.0,
+                "Hard bake equipment": "Oven",
+            },
+        ),
+        (
+            ANTI_STICKING_STEP,
+            {
+                "Tool/GB name": "Desiccator",
+                "Agent": "trichloro(1H,1H,2H,2H-perfluorooctyl)silane",
+                "Application method": "Vapour",
+                "Bake temperature [°C]": 200.0,
+                "Bake time [min]": 60.0,
+            },
+        ),
+        (
+            HOT_EMBOSSING_STEP,
+            {
+                "Tool/GB name": "Hot press",
+                "Mold ID": "M12",
+                "Texture ID": "T7",
+                "Stack layers": "press - mold - foil",
+                "Holding temperature [°C]": 150.0,
+                "Heating time [min]": 4.5,
+                "Temperature holding time [min]": 10.0,
+                "Holding oil pressure [MPa]": 2.0,
+                "Pressure holding time [min]": 12.0,
+                "Substrate area [cm2]": 25.0,
+                "Piston area [cm2]": 50.0,
+                "Pressure at foil [MPa]": 4.0,
+                "Demolding temperature [°C]": 60.0,
+            },
+        ),
+    ],
+    ids=["nano-imprint", "anti-sticking", "hot-embossing"],
+)
+def test_patterning_steps_autofill_every_mapped_column(step, expected):
+    """Exact match on purpose: Foil ID, Textured glass ID and Mold usage count belong to one
+    physical item and must not be copied into a new batch."""
+    cache = _cache_with("B1", [step])
+    values, _source = fetch_process_field_values("url", "token", cache, "B1", step["method"])
+    filled = {key: value for key, value in values.items() if value is not None}
+    assert set(filled) == set(expected)
+    for key, value in expected.items():
+        assert filled[key] == (pytest.approx(value) if isinstance(value, float) else value), key
