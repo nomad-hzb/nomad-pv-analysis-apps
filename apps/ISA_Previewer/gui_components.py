@@ -74,6 +74,9 @@ class Session:
         stop = getattr(self.source, "stop", None)
         if callable(stop):
             stop()
+        close = getattr(self.source, "close", None)
+        if callable(close):
+            close()
         # plt.close("all") rather than staticfunctions.close_figs: the previewer does not
         # hand out its figure objects, and by this point every figure alive belongs to the
         # session being dropped.
@@ -293,6 +296,10 @@ VIDEO_GUI_MODULE = "insitu_analyser.video_visualizer_gui"
 VIDEO_GUI_MIN_VERSION = "v0.2.27"
 """The first insitu_analyser release whose video GUI this app's manual describes."""
 
+SPATIAL_ANALYSER_MODULE = "insitu_analyser.spatial_analyser"
+SPATIAL_ANALYSER_MIN_VERSION = "v0.2.44"
+"""The first insitu_analyser release with the final spatial analyser controls and panels."""
+
 
 def open_source(target: str, variant: config.Variant, screenwidth: int):
     """Open what the variant selects and return the object its sections are built from.
@@ -324,6 +331,20 @@ def open_source(target: str, variant: config.Variant, screenwidth: int):
 
                 return VIDEOVISUALIZERGUI(search_dir=target, **video_gui_camera_kwargs())
             return TIMELYTELLER(search_dir=target, screenwidth=screenwidth)
+        if variant.source_kind == config.SOURCE_SPATIAL:
+            try:
+                from insitu_analyser.spatial_analyser import SPATIALANALYSER
+            except ModuleNotFoundError as exc:
+                # Only the module itself missing means an old insitu_analyser; a missing
+                # dependency of it keeps its own, more precise message.
+                if exc.name != SPATIAL_ANALYSER_MODULE:
+                    raise
+                raise ModuleNotFoundError(
+                    f"the Spatial Analysis needs insitu_analyser "
+                    f"{SPATIAL_ANALYSER_MIN_VERSION} or newer",
+                    name=exc.name,
+                ) from exc
+            return SPATIALANALYSER(target, screenwidth=screenwidth)
         return PERFECTPREVIEWER(
             target,
             screenwidth=screenwidth,
@@ -382,6 +403,7 @@ def section_builders(source, variant: config.Variant) -> dict:
         "logging": lambda: source.display_logging(),
         "cuts": lambda: source.display_cuts(),
         "comparison": lambda: source.display_comparison(),
+        "spatial": lambda: source.display(),
         "export": lambda: source.display_export(),
         "timely_teller": lambda: source.display(),
         "video_visualizer": lambda: source.display(),

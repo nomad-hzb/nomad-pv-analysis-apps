@@ -28,6 +28,7 @@ def test_analysis_variants_accept_a_file_from_the_main_previewer(cfg):
     """The analysis variants take a head start from a link, the main previewer does not."""
     assert cfg.VARIANTS["main"].select_from_store is False
     assert cfg.VARIANTS["giwaxs"].select_from_store is True
+    assert cfg.VARIANTS["spatial"].select_from_store is True
     assert cfg.VARIANTS["optical"].select_from_store is True
     assert cfg.VARIANTS["timely"].select_from_store is True
     assert cfg.VARIANTS["video"].select_from_store is True
@@ -55,6 +56,19 @@ def test_every_upload_variant_names_a_known_upload_source(cfg):
     }
     assert set(sources.values()) <= known
     assert sources == {"timely": cfg.UPLOAD_SOURCE_TIMELY, "video": cfg.UPLOAD_SOURCE_VIDEO}
+
+
+def test_every_measurement_variant_names_a_known_source_kind(cfg):
+    """open_source picks the measurement tool by source_kind; an unknown value opens nothing."""
+    known = {cfg.SOURCE_PREVIEWER, cfg.SOURCE_SPATIAL}
+    sources = {
+        name: variant.source_kind
+        for name, variant in cfg.VARIANTS.items()
+        if variant.selection == cfg.SELECTION_MEASUREMENT
+    }
+    assert set(sources.values()) <= known
+    assert sources["spatial"] == cfg.SOURCE_SPATIAL
+    assert sources["giwaxs"] == cfg.SOURCE_PREVIEWER
 
 
 # ---------------------------------------------------------------------------
@@ -224,6 +238,17 @@ def test_available_links_drops_links_whose_dataset_is_missing(dm, cfg, monkeypat
         cfg.APP_LINKS["timely_teller"].label,
         cfg.APP_LINKS["video_visualizer"].label,
     ]
+
+
+def test_available_links_gates_spatial_analysis_on_the_position_log(dm, cfg, monkeypatch):
+    """The spatial map needs x/y logging columns, not detector geometry."""
+    monkeypatch.setattr(dm, "h5_has_dataset", lambda _path, dataset: dataset == "beamline_logging")
+    monkeypatch.setattr(dm, "build_notebook_url", lambda link, _user: f"/url/{link.notebook}")
+
+    labels = [label for label, _url in dm.available_links("run.h5", "someone")]
+
+    assert cfg.APP_LINKS["spatial_analysis"].label in labels
+    assert cfg.APP_LINKS["giwaxs_analysis"].label not in labels
 
 
 def test_available_links_keeps_config_order(dm, cfg, monkeypatch):
@@ -423,6 +448,68 @@ def test_open_source_opens_the_upload_folder_for_an_upload_variant(gui, cfg, mon
     gui.open_source("/uploads/run-AbCdEfGhIjKlMnOpQrStUv", cfg.VARIANTS["timely"], 1200)
 
     assert seen == {"search_dir": "/uploads/run-AbCdEfGhIjKlMnOpQrStUv", "screenwidth": 1200}
+
+
+class _FakeSpatialAnalyser:
+    """Stands in for SPATIALANALYSER: one widget from display(), close() for cleanup."""
+
+    def __init__(self, path, **kwargs):
+        self.path = path
+        self.kwargs = kwargs
+        self.closed = False
+
+    def display(self):
+        return "spatial"
+
+    def close(self):
+        self.closed = True
+
+
+def _install_spatial_analyser(monkeypatch, gui):
+    module = type(sys)(gui.SPATIAL_ANALYSER_MODULE)
+    module.SPATIALANALYSER = _FakeSpatialAnalyser
+    monkeypatch.setitem(sys.modules, gui.SPATIAL_ANALYSER_MODULE, module)
+
+
+def test_open_source_opens_the_spatial_analyser_for_the_spatial_variant(gui, cfg, monkeypatch):
+    """The spatial variant opens SPATIALANALYSER on the h5, not a PERFECTPREVIEWER."""
+    _install_spatial_analyser(monkeypatch, gui)
+    monkeypatch.setattr(gui, "PERFECTPREVIEWER", lambda *_a, **_k: pytest.fail("opened previewer"))
+
+    source = gui.open_source("/uploads/run/file.h5", cfg.VARIANTS["spatial"], 1200)
+
+    assert isinstance(source, _FakeSpatialAnalyser)
+    assert source.path == "/uploads/run/file.h5"
+    assert source.kwargs == {"screenwidth": 1200}
+
+
+def test_open_source_names_the_needed_release_when_spatial_analyser_is_missing(
+    gui, cfg, monkeypatch
+):
+    """An insitu_analyser older than the spatial analyser says which release is needed."""
+    monkeypatch.setitem(sys.modules, gui.SPATIAL_ANALYSER_MODULE, None)
+
+    with pytest.raises(ModuleNotFoundError, match=gui.SPATIAL_ANALYSER_MIN_VERSION):
+        gui.open_source("/uploads/run/file.h5", cfg.VARIANTS["spatial"], 1200)
+
+
+def test_build_sections_of_the_spatial_variant_shows_the_analyser(gui, cfg):
+    assert gui.build_sections(
+        _FakeSpatialAnalyser("/uploads/run/file.h5"), cfg.VARIANTS["spatial"]
+    ) == ["spatial"]
+
+
+def test_dispose_closes_a_source_with_close(gui, monkeypatch):
+    closed = []
+    source = _FakeSpatialAnalyser("/uploads/run/file.h5")
+    source.close = lambda: closed.append("source")
+    monkeypatch.setattr(gui.plt, "close", lambda which: closed.append("figures"))
+
+    session = gui.Session()
+    session.source = source
+    session.dispose()
+
+    assert closed == ["source", "figures"]
 
 
 class _FakeVideoGui:

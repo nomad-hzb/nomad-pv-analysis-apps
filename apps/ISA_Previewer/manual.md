@@ -3,7 +3,7 @@
 ## What the app is for
 
 Open and look at the measurement files (h5 files) of the in-situ analysis (ISA) setup that are
-stored in NOMAD uploads: the PL, optical, GIWAXS and logging data of a run. There are five
+stored in NOMAD uploads: the PL, optical, GIWAXS and logging data of a run. There are six
 notebooks that share this app and this manual. The **ISA Previewer** is the starting point;
 the others go deeper into one kind of data and are usually opened with a link from it:
 
@@ -12,6 +12,7 @@ the others go deeper into one kind of data and are usually opened with a link fr
 | `isa_previewer.ipynb` | ISA Previewer | The overview of an h5 file (the slider row, the heatmaps and 1D plots for GIWAXS and optical data), the logging data and the export. |
 | `optical_analysis.ipynb` | ISA Optical Analysis | The optical data of the file. |
 | `giwaxs_analysis.ipynb` | ISA GIWAXS Analysis | Cuts through the GIWAXS images and the comparison of cuts. |
+| `spatial_analysis.ipynb` | ISA Spatial Analysis | A map of the measurement intensity over the x/y positions, with GIWAXS image, azimuthal scan and 1D diffractogram for a selected point. |
 | `timely_teller.ipynb` | ISA Timely Teller | Compares the runs of a whole upload with each other. |
 | `video_visualizer.ipynb` | ISA Video Visualizer | Renders combined videos of the runs of a whole upload. |
 
@@ -42,17 +43,47 @@ upload is not mounted for you is left out of the lists.
 5. **Sections.** What is shown below depends on the notebook (see the table above). A section
    that has nothing to show for the chosen file is left out.
 6. **Links.** Below the sections there is a row of links to the other notebooks for this file:
-   *Open Heatmap Analysis*, *Open Optical Analysis*, *Open GIWAXS Analysis*, *Open Thickness
-   Tracer*, *Open Peak Analyzer*, *Open Timely Teller* and *Open Video Visualizer*. A notebook
-   does not link to itself, and
-   a link only appears if the file can be used there (for example the optical analysis and the
-   Thickness Tracer need optical or reflectance data, the GIWAXS analysis needs the detector
-   images). The link opens the other notebook in a new tab **with this file already selected**
-   (the file and the screen width are passed in the link). The notebooks can also be opened on
-   their own from the app dashboard; then they start with an empty selection.
+   *Open Heatmap Analysis*, *Open Optical Analysis*, *Open GIWAXS Analysis*, *Open Spatial
+   Analysis*, *Open Thickness Tracer*, *Open Peak Analyzer*, *Open Timely Teller* and *Open
+   Video Visualizer*. A notebook does not link to itself, and a link only appears if the file
+   can be used there (for example the optical analysis and the Thickness Tracer need optical or
+   reflectance data, the GIWAXS analysis needs the detector images, the spatial analysis needs
+   the beamline position log). The link opens the other notebook in a new tab **with this file
+   already selected** (the file and the screen width are passed in the link). The notebooks can
+   also be opened on their own from the app dashboard; then they start with an empty selection.
 
 **Timely Teller** works on a whole upload: you select only the upload (there are no sample or
 measurement lists), and the tool scans the upload's folder for h5 files and compares them.
+
+## Spatial Analysis
+
+The Spatial Analysis notebook answers "what did the measurement look like at this sample
+position?". It reads the x/y position columns from the logging groups and the selected
+measurement mode from the h5, integrates the mode over a q window for every frame, and draws
+the result as a 2D heatmap.
+
+The controls are:
+
+1. **Z mode** selects the measurement mode and intensity used for the map, for example GIWAXS.
+2. **Z scale** switches between *Log* (the default) and *Linear*. In Log mode non-positive
+   cells are left blank; the hover text and the colourbar labels keep the original intensity.
+3. **q center** and **q range** define the integration window. The window is symmetric:
+   `q min = center - range/2` and `q max = center + range/2`.
+4. **WAXS cut** switches the q-range cut outline on the GIWAXS image on or off.
+5. **Point** selects a cell with the dropdown, or click a heatmap cell directly.
+6. **Frame** appears when a cell holds more than one measurement. The map then shows the mean,
+   and this field selects which measurement the three detail panels show.
+
+The three detail panels on the right are:
+
+- **GIWAXS image**: the reshaped detector image with the selected q range drawn as a WAXS cut.
+- **Azimuthal scan**: the intensity over the full detector chi range, showing both the raw
+  binned intensity and the background-subtracted intensity.
+- **Binned 1D diffractogram**: the diffractogram stored in the h5, with the selected q window
+  shaded.
+
+The image and azimuthal panels need the raw detector frames and INSIGHT. The binned 1D panel
+comes from the h5 and also works when the raw frames are not available.
 
 ## Video Visualizer
 
@@ -117,6 +148,10 @@ automatically: the more you tick, the smaller each panel gets.
   can be large and count toward the size of the upload they are saved in.
 - Video Visualizer: it needs insitu_analyser v0.2.27 or newer; with an older one the message under
   the list says so.
+- Spatial Analysis: the GIWAXS image and azimuthal scan need the raw detector frames next to
+  the h5 and the INSIGHT package. Without them only the binned 1D panel appears.
+- Spatial Analysis: it needs insitu_analyser v0.2.44 or newer; with an older one the message
+  under the list says so.
 
 ## Contact
 
